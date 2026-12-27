@@ -1,4 +1,4 @@
-// Sector Three — Core rules, 8 XCOM-inspired operative classes, weapon triangle, terrains, biomes, and mutators
+// Sector Three — Core rules, 3-soldier squads, XCOM classes, Alien enemies, multi-weapon ammo loadouts, cover terrain, and biomes
 
 export const MAX_HEROES = 3;
 export const GRID_COLS = 10;
@@ -8,9 +8,29 @@ export const WEAPON_TYPES = {
   sword: { label: 'Blade',   icon: '⚔', beats: 'axe',   losesTo: 'lance', dmgStat: 'atk', defStat: 'def', baseHit: 86, baseCrit: 6 },
   lance: { label: 'Carbine', icon: '†', beats: 'sword', losesTo: 'axe',   dmgStat: 'atk', defStat: 'def', baseHit: 82, baseCrit: 5 },
   axe:   { label: 'Shotgun', icon: '⚒', beats: 'lance', losesTo: 'sword', dmgStat: 'atk', defStat: 'def', baseHit: 76, baseCrit: 7 },
-  bow:   { label: 'Sniper',  icon: '➶', beats: null,    losesTo: null,    dmgStat: 'atk', defStat: 'def', baseHit: 84, baseCrit: 10 },
+  bow:   { label: 'Sniper',  icon: '➶', beats: null,    losesTo: null,    dmgStat: 'atk', defStat: 'def', baseHit: 85, baseCrit: 10 },
   tome:  { label: 'Psi',     icon: '✦', beats: null,    losesTo: null,    dmgStat: 'atk', defStat: 'res', baseHit: 86, baseCrit: 6 },
   staff: { label: 'Medkit',  icon: '✚', beats: null,    losesTo: null,    dmgStat: 'atk', defStat: 'res', baseHit: 88, baseCrit: 0 },
+};
+
+// Detailed weapon definitions with finite magazine ammo (maxAmmo: null = infinite)
+export const WEAPON_DEFS = {
+  arc_blade:       { id: 'arc_blade',       name: 'Arc Blade',      type: 'sword', minRange: 1, maxRange: 1, dmgMod: 0,  hitMod: 6,  critMod: 4,  maxAmmo: null },
+  pulse_carbine:   { id: 'pulse_carbine',   name: 'Pulse Carbine',  type: 'lance', minRange: 1, maxRange: 2, dmgMod: -1, hitMod: 0,  critMod: 0,  maxAmmo: 4 },
+  breach_shotgun:  { id: 'breach_shotgun',  name: 'Breach Shotgun', type: 'axe',   minRange: 1, maxRange: 1, dmgMod: 2,  hitMod: -2, critMod: 6,  maxAmmo: 3 },
+  rail_sniper:     { id: 'rail_sniper',     name: 'Rail Sniper',    type: 'bow',   minRange: 2, maxRange: 3, dmgMod: 2,  hitMod: 4,  critMod: 10, maxAmmo: 2 },
+  tactical_pistol: { id: 'tactical_pistol', name: 'Sidearm',        type: 'lance', minRange: 1, maxRange: 2, dmgMod: -3, hitMod: 5,  critMod: 0,  maxAmmo: 4 },
+  psi_lance:       { id: 'psi_lance',       name: 'Psi Lance',      type: 'tome',  minRange: 1, maxRange: 2, dmgMod: 0,  hitMod: 4,  critMod: 4,  maxAmmo: 3 },
+  med_pulse:       { id: 'med_pulse',       name: 'Stun Bolt',      type: 'staff', minRange: 1, maxRange: 2, dmgMod: -2, hitMod: 6,  critMod: 0,  maxAmmo: 4 },
+  phase_blade:     { id: 'phase_blade',     name: 'Phase Blade',    type: 'sword', minRange: 1, maxRange: 1, dmgMod: -1, hitMod: 8,  critMod: 12, maxAmmo: null },
+  // Alien weapons
+  alien_claws:     { id: 'alien_claws',     name: 'Bio-Claws',      type: 'sword', minRange: 1, maxRange: 1, dmgMod: 0,  hitMod: 6,  critMod: 5,  maxAmmo: null },
+  plasma_rifle:    { id: 'plasma_rifle',    name: 'Plasma Rifle',   type: 'lance', minRange: 1, maxRange: 2, dmgMod: -1, hitMod: 0,  critMod: 0,  maxAmmo: 4 },
+  plasma_scatter:  { id: 'plasma_scatter',  name: 'Plasma Scatter', type: 'axe',   minRange: 1, maxRange: 1, dmgMod: 2,  hitMod: -2, critMod: 5,  maxAmmo: 3 },
+  plasma_spire:    { id: 'plasma_spire',    name: 'Plasma Spire',   type: 'bow',   minRange: 2, maxRange: 3, dmgMod: 2,  hitMod: 3,  critMod: 8,  maxAmmo: 2 },
+  mind_spike:      { id: 'mind_spike',      name: 'Mind Spike',     type: 'tome',  minRange: 1, maxRange: 2, dmgMod: 0,  hitMod: 4,  critMod: 4,  maxAmmo: 3 },
+  alien_pistol:    { id: 'alien_pistol',    name: 'Shard Pistol',   type: 'lance', minRange: 1, maxRange: 2, dmgMod: -3, hitMod: 5,  critMod: 0,  maxAmmo: 4 },
+  bio_zap:         { id: 'bio_zap',         name: 'Bio-Zap',        type: 'staff', minRange: 1, maxRange: 2, dmgMod: -2, hitMod: 6,  critMod: 0,  maxAmmo: 4 },
 };
 
 // Crisp tactical SVG weapon glyphs
@@ -23,13 +43,16 @@ export const WEAPON_SVG = {
   staff: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="6" width="16" height="13" rx="2"/><path d="M12 9.5v6M9 12.5h6"/><path d="M9 6V4h6v2"/></svg>`,
 };
 
-// Keep internal class IDs stable for clean combat rules while presenting full XCOM soldier identities
+// XCOM Human Alpha Classes
 export const HERO_CLASSES = {
   vanguard: {
     id: 'vanguard',
     name: 'Ranger',
-    title: 'Arc Blade',
+    alienName: 'Stalker',
+    alienRole: 'Bio-Predator',
     weapon: 'sword',
+    loadout: ['arc_blade', 'breach_shotgun'],
+    alienLoadout: ['alien_claws', 'alien_pistol'],
     moveType: 'infantry',
     mov: 4,
     vision: 4,
@@ -39,69 +62,81 @@ export const HERO_CLASSES = {
     trait: 'Blademaster',
     traitDesc: '+2 Dmg on counter-attacks',
     namesBlue: ['Vance', 'Kestrel', 'Mercer'],
-    namesRed: ['Viper', 'Talon', 'Nox'],
+    namesRed: ['Chryssalid', 'Raptor', 'Scythe'],
     role: 'CQB',
     accent: '#38bdf8',
   },
   lancer: {
     id: 'lancer',
     name: 'Assault',
-    title: 'Strike Carbine',
+    alienName: 'Viper',
+    alienRole: 'Serpent',
     weapon: 'lance',
+    loadout: ['pulse_carbine', 'arc_blade'],
+    alienLoadout: ['plasma_rifle', 'alien_claws'],
     moveType: 'cavalry',
     mov: 5,
     vision: 4,
     minRange: 1,
-    maxRange: 1,
+    maxRange: 2,
     hp: 30, atk: 13, skl: 9, spd: 10, lck: 6, def: 8, res: 4,
     trait: 'Run & Gun',
-    traitDesc: '+2 Dmg after moving 3+ tiles',
+    traitDesc: '+2 Dmg after moving 3+ hexes',
     namesBlue: ['Reyes', 'Juno', 'Kowalski'],
-    namesRed: ['Trooper', 'Wraith', 'Vektor'],
+    namesRed: ['Viper-1', 'Sssith', 'Venom'],
     role: 'Flanker',
     accent: '#0ea5e9',
   },
   halberdier: {
     id: 'halberdier',
     name: 'Heavy',
-    title: 'Breach Shotgun',
+    alienName: 'Muton',
+    alienRole: 'Alien Brute',
     weapon: 'axe',
+    loadout: ['breach_shotgun', 'tactical_pistol'],
+    alienLoadout: ['plasma_scatter', 'alien_pistol'],
     moveType: 'infantry',
     mov: 4,
     vision: 4,
     minRange: 1,
-    maxRange: 1,
+    maxRange: 2,
     hp: 36, atk: 17, skl: 8, spd: 7, lck: 5, def: 10, res: 3,
     trait: 'Breach',
     traitDesc: '+3 Dmg when initiating combat',
     namesBlue: ['Brick', 'Tanya', 'Drax'],
-    namesRed: ['Bruiser', 'Hulk', 'Raze'],
+    namesRed: ['Muton-7', 'Crusher', 'Korg'],
     role: 'Breacher',
     accent: '#f97316',
   },
   archer: {
     id: 'archer',
     name: 'Sniper',
-    title: 'Rail Sharpshooter',
+    alienName: 'Hunter',
+    alienRole: 'Xeno Marksman',
     weapon: 'bow',
+    loadout: ['rail_sniper', 'tactical_pistol'],
+    alienLoadout: ['plasma_spire', 'alien_pistol'],
     moveType: 'infantry',
     mov: 4,
     vision: 5,
-    minRange: 2,
-    maxRange: 2,
+    minRange: 1,
+    maxRange: 3,
     hp: 26, atk: 13, skl: 13, spd: 10, lck: 8, def: 5, res: 5,
     trait: 'Deadeye',
-    traitDesc: 'Vision 5 · +15% Crit at Rng 2',
+    traitDesc: 'Vision 5 · +15% Crit at Rng 2+',
     namesBlue: ['Ghost', 'Sera', 'Hawke'],
-    namesRed: ['Deadlock', 'Scope', 'Spectre'],
+    namesRed: ['Thin Man', 'Gaze', 'Spire'],
     role: 'Recon',
     accent: '#84cc16',
   },
   pyromancer: {
     id: 'pyromancer',
     name: 'Psionic',
-    title: 'Void Operative',
+    alienName: 'Sectoid',
+    alienRole: 'Psi Alien',
     weapon: 'tome',
+    loadout: ['psi_lance', 'tactical_pistol'],
+    alienLoadout: ['mind_spike', 'alien_pistol'],
     moveType: 'infantry',
     mov: 4,
     vision: 4,
@@ -111,15 +146,18 @@ export const HERO_CLASSES = {
     trait: 'Null Lance',
     traitDesc: 'Hits Psi/Res · +2 Dmg Elevated',
     namesBlue: ['Nova', 'Cipher', 'Vega'],
-    namesRed: ['Sectoid', 'Acolyte', 'Psi-X'],
+    namesRed: ['Sectoid', 'Psi-Beta', 'Kael-X'],
     role: 'Psion',
     accent: '#f59e0b',
   },
   cleric: {
     id: 'cleric',
     name: 'Medic',
-    title: 'Field Specialist',
+    alienName: 'Bio-Drone',
+    alienRole: 'Alien Support',
     weapon: 'staff',
+    loadout: ['med_pulse', 'tactical_pistol'],
+    alienLoadout: ['bio_zap', 'alien_pistol'],
     moveType: 'infantry',
     mov: 4,
     vision: 4,
@@ -131,43 +169,49 @@ export const HERO_CLASSES = {
     trait: 'Nanite',
     traitDesc: 'Restores 13 HP to ally (Rng 1–2)',
     namesBlue: ['Doc', 'Mina', 'Sloan'],
-    namesRed: ['Drone', 'Synth', 'Patch'],
+    namesRed: ['Orb-4', 'Synth', 'Mend-X'],
     role: 'Support',
     accent: '#34d399',
   },
   bulwark: {
     id: 'bulwark',
     name: 'Shield',
-    title: 'Exo Juggernaut',
+    alienName: 'Berserker',
+    alienRole: 'Armored Xeno',
     weapon: 'lance',
+    loadout: ['pulse_carbine', 'breach_shotgun'],
+    alienLoadout: ['plasma_rifle', 'alien_claws'],
     moveType: 'armored',
     mov: 3,
     vision: 3,
     minRange: 1,
-    maxRange: 1,
+    maxRange: 2,
     hp: 40, atk: 15, skl: 7, spd: 4, lck: 5, def: 14, res: 3,
     trait: 'Ballistic',
     traitDesc: '-3 Dmg taken in cover',
     namesBlue: ['Aegis', 'Titan', 'Cole'],
-    namesRed: ['MEC', 'Goliath', 'Bastion'],
+    namesRed: ['Berserker', 'Brute', 'Carapace'],
     role: 'Tank',
     accent: '#94a3b8',
   },
   assassin: {
     id: 'assassin',
     name: 'Reaper',
-    title: 'Stealth Recon',
+    alienName: 'Wraith',
+    alienRole: 'Phase Alien',
     weapon: 'sword',
+    loadout: ['phase_blade', 'tactical_pistol'],
+    alienLoadout: ['alien_claws', 'alien_pistol'],
     moveType: 'rogue',
     mov: 5,
     vision: 5,
     minRange: 1,
-    maxRange: 1,
+    maxRange: 2,
     hp: 27, atk: 12, skl: 14, spd: 14, lck: 9, def: 5, res: 5,
     trait: 'Shadow',
     traitDesc: 'Vision 5 · Cover-agile · +18% Crit',
     namesBlue: ['Shade', 'Echo', 'Zero'],
-    namesRed: ['Phantom', 'Stalker', 'Lurk'],
+    namesRed: ['Wraith', 'Phase', 'Spectre'],
     role: 'Stealth',
     accent: '#2dd4bf',
   },
@@ -186,19 +230,20 @@ export const CLASS_ORDER = [
 
 export const DEFAULT_SQUADS = {
   blue: ['vanguard', 'archer', 'cleric'],
-  red:  ['halberdier', 'lancer', 'archer'],
+  red:  ['halberdier', 'pyromancer', 'lancer'],
 };
 
 export const TERRAINS = {
-  plain:    { id: 'plain',    name: 'Open',       def: 0, avo: 0,  atkBonus: 0, heal: 0, passable: true,  opaque: false, costs: { infantry: 1, cavalry: 1, armored: 1, rogue: 1 } },
-  road:     { id: 'road',     name: 'Skybridge',  def: 0, avo: 0,  atkBonus: 0, heal: 0, passable: true,  opaque: false, costs: { infantry: 1, cavalry: 1, armored: 1, rogue: 1 } },
-  forest:   { id: 'forest',   name: 'High Cover', def: 1, avo: 20, atkBonus: 0, heal: 0, passable: true,  opaque: false, costs: { infantry: 2, cavalry: 3, armored: 2, rogue: 1 } },
-  hill:     { id: 'hill',     name: 'Elevation',  def: 1, avo: 10, atkBonus: 2, heal: 0, passable: true,  opaque: false, costs: { infantry: 2, cavalry: 2, armored: 2, rogue: 1 } },
-  ruin:     { id: 'ruin',     name: 'Barricade',  def: 1, avo: 15, atkBonus: 0, heal: 0, passable: true,  opaque: false, costs: { infantry: 2, cavalry: 2, armored: 2, rogue: 1 } },
-  fort:     { id: 'fort',     name: 'Med-Bay',    def: 2, avo: 20, atkBonus: 0, heal: 5, passable: true,  opaque: false, costs: { infantry: 1, cavalry: 1, armored: 1, rogue: 1 } },
-  shrine:   { id: 'shrine',   name: 'Data Relay', def: 3, avo: 25, atkBonus: 1, heal: 6, passable: true,  opaque: false, costs: { infantry: 1, cavalry: 1, armored: 1, rogue: 1 } },
-  water:    { id: 'water',    name: 'Trench',     def: 0, avo: 0,  atkBonus: 0, heal: 0, passable: false, opaque: false, costs: { infantry: 99, cavalry: 99, armored: 99, rogue: 99 } },
-  mountain: { id: 'mountain', name: 'Wall',       def: 0, avo: 0,  atkBonus: 0, heal: 0, passable: false, opaque: true,  costs: { infantry: 99, cavalry: 99, armored: 99, rogue: 99 } },
+  plain:    { id: 'plain',    name: 'Open',       def: 0, avo: 0,  atkBonus: 0, heal: 0, coverPenalty: 0,  passable: true,  opaque: false, costs: { infantry: 1, cavalry: 1, armored: 1, rogue: 1 } },
+  road:     { id: 'road',     name: 'Skybridge',  def: 0, avo: 0,  atkBonus: 0, heal: 0, coverPenalty: 0,  passable: true,  opaque: false, costs: { infantry: 1, cavalry: 1, armored: 1, rogue: 1 } },
+  forest:   { id: 'forest',   name: 'High Cover', def: 1, avo: 20, atkBonus: 0, heal: 0, coverPenalty: 20, passable: true,  opaque: false, costs: { infantry: 2, cavalry: 2, armored: 2, rogue: 1 } },
+  hill:     { id: 'hill',     name: 'Elevation',  def: 1, avo: 10, atkBonus: 2, heal: 0, coverPenalty: 0,  passable: true,  opaque: false, costs: { infantry: 2, cavalry: 2, armored: 2, rogue: 1 } },
+  ruin:     { id: 'ruin',     name: 'Barrier',    def: 1, avo: 15, atkBonus: 0, heal: 0, coverPenalty: 15, passable: true,  opaque: false, costs: { infantry: 2, cavalry: 2, armored: 2, rogue: 1 } },
+  vehicle:  { id: 'vehicle',  name: 'Vehicle',    def: 0, avo: 0,  atkBonus: 0, heal: 0, coverPenalty: 25, passable: false, opaque: false, costs: { infantry: 99, cavalry: 99, armored: 99, rogue: 99 } },
+  fort:     { id: 'fort',     name: 'Med-Bay',    def: 2, avo: 20, atkBonus: 0, heal: 5, coverPenalty: 10, passable: true,  opaque: false, costs: { infantry: 1, cavalry: 1, armored: 1, rogue: 1 } },
+  shrine:   { id: 'shrine',   name: 'Data Relay', def: 3, avo: 25, atkBonus: 1, heal: 6, coverPenalty: 0,  passable: true,  opaque: false, costs: { infantry: 1, cavalry: 1, armored: 1, rogue: 1 } },
+  water:    { id: 'water',    name: 'Trench',     def: 0, avo: 0,  atkBonus: 0, heal: 0, coverPenalty: 0,  passable: false, opaque: false, costs: { infantry: 99, cavalry: 99, armored: 99, rogue: 99 } },
+  mountain: { id: 'mountain', name: 'Wall',       def: 0, avo: 0,  atkBonus: 0, heal: 0, coverPenalty: 35, passable: false, opaque: true,  costs: { infantry: 99, cavalry: 99, armored: 99, rogue: 99 } },
 };
 
 export const BIOMES = [
@@ -275,9 +320,9 @@ export const BIOMES = [
 ];
 
 export const MUTATORS = [
-  { id: 'standard',  name: 'Clear Signal',  desc: 'Standard tactical engagement.' },
+  { id: 'standard',  name: 'Clear Signal',  desc: 'Standard alien engagement.' },
   { id: 'tailwind',  name: 'Stim Drop',     desc: '+1 Mov when starting on Skybridges.' },
-  { id: 'bloodmoon', name: 'Overclock',     desc: '+10% Crit for all soldiers.' },
+  { id: 'bloodmoon', name: 'Overclock',     desc: '+10% Crit for all units.' },
   { id: 'blessed',   name: 'Nano-Repair',   desc: 'Med-Bays & Relay heal +3 extra HP.' },
   { id: 'mist',      name: 'Smoke Screen',  desc: 'High Cover grants +10% extra Avoid.' },
   { id: 'valor',     name: 'High Optics',   desc: '+2 Dmg when firing from Elevation.' },
@@ -295,13 +340,26 @@ export const LEVEL_NOUNS = [
 
 export function createHeroInstance(classId, team, slotIndex, nameOverride = null, level = 1) {
   const cls = HERO_CLASSES[classId] || HERO_CLASSES.vanguard;
-  const names = team === 'blue' ? cls.namesBlue : cls.namesRed;
+  const isAlien = team === 'red';
+  const names = isAlien ? cls.namesRed : cls.namesBlue;
   const bonus = Math.max(0, level - 1);
+  const loadoutIds = isAlien ? cls.alienLoadout : cls.loadout;
+
+  const weapons = loadoutIds.map((wId) => {
+    const def = WEAPON_DEFS[wId] || WEAPON_DEFS.pulse_carbine;
+    return {
+      ...def,
+      ammo: def.maxAmmo,
+    };
+  });
+
   return {
-    id: `${team}_${slotIndex}_${classId}`,
+    id: `${team}_${slotIndex}_${cls.id}`,
     classId: cls.id,
     name: nameOverride || names[slotIndex % names.length],
     team,
+    isAlien,
+    displayClass: isAlien ? cls.alienName : cls.name,
     slotIndex,
     level,
     xp: 0,
@@ -313,6 +371,8 @@ export function createHeroInstance(classId, team, slotIndex, nameOverride = null
     lck: cls.lck + Math.floor(bonus / 2),
     def: cls.def + Math.floor((bonus + 1) / 2),
     res: cls.res + Math.floor((bonus + 1) / 2),
+    weapons,
+    activeWeaponIdx: 0,
     x: 0,
     y: 0,
     acted: false,

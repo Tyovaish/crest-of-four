@@ -144,6 +144,7 @@
         <div id="unit-action-menu" class="action-menu hidden" role="menu">
           <button id="btn-act-attack" class="btn btn-sm btn-crimson" type="button">Fire</button>
           <button id="btn-act-heal" class="btn btn-sm btn-sage" type="button">Medkit</button>
+          <button id="btn-act-reload" class="btn btn-sm btn-brass" type="button">Reload</button>
           <button id="btn-act-wait" class="btn btn-sm btn-parchment" type="button">Hold</button>
           <button id="btn-act-undo" class="btn btn-sm btn-parchment" type="button">Undo</button>
         </div>
@@ -163,7 +164,7 @@
           <div class="parchment-card" id="unit-card">
             <div class="card-empty" id="unit-card-empty">
               <div class="empty-title">Tactical Feed</div>
-              <p>Move your 3 soldiers to clear the <strong>Fog of War</strong>. Eliminate contacts or hack the <strong>Data Relay</strong> (hold 2 turns).</p>
+              <p>Move your 3 soldiers across the hex grid to clear <strong>Fog of War</strong>. Eliminate alien contacts or hack the <strong>Data Relay</strong> (hold 2 turns).</p>
               <div class="objective-row" id="shrine-status"></div>
             </div>
             <div id="unit-card-body" class="hidden">
@@ -213,8 +214,8 @@
 
           <div class="parchment-card compact-card">
             <div class="compact-title" id="mutator-title">Clear Signal</div>
-            <div class="compact-sub" id="mutator-desc">Standard tactical engagement.</div>
-            <div class="compact-obj">Win: Neutralize 3 hostiles or hold Data Relay 2 turns.</div>
+            <div class="compact-sub" id="mutator-desc">Standard alien engagement.</div>
+            <div class="compact-obj">Win: Neutralize 3 aliens or hold Data Relay 2 turns.</div>
           </div>
         </div>
       </aside>
@@ -226,8 +227,14 @@
     <div class="forecast-card">
       <div class="forecast-head">
         <h3 id="forecast-title">Shot Forecast</h3>
-        <span id="fc-range-pill" class="tag">Range 1</span>
+        <div class="fc-head-tags">
+          <span id="fc-cover-badge" class="tag cover-pill hidden">Vehicle -25%</span>
+          <span id="fc-range-pill" class="tag">Range 1</span>
+        </div>
       </div>
+
+      <!-- Selectable Weapon Loadout Strip -->
+      <div id="fc-weapon-picker" class="fc-weapon-picker" role="group" aria-label="Choose weapon"></div>
 
       <div class="forecast-columns">
         <div class="fc-side fc-atk">

@@ -657,8 +657,55 @@ html, body {
   box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65);
   color: var(--ink);
 }
-.forecast-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-.forecast-head h3 { font-family: var(--font-display); margin: 0; font-size: 1.18rem; text-transform: uppercase; letter-spacing: 0.06em; }
+.forecast-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; gap: 8px; }
+.forecast-head h3 { font-family: var(--font-display); margin: 0; font-size: 1.15rem; text-transform: uppercase; letter-spacing: 0.06em; }
+.fc-head-tags { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.cover-pill { background: rgba(245, 158, 11, 0.18); border-color: var(--amber); color: #fde68a; }
+
+.fc-weapon-picker {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.weapon-opt-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 9px;
+  background: rgba(11, 17, 24, 0.65);
+  border: 1.5px solid var(--border-bright);
+  border-radius: 5px;
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+.weapon-opt-btn:hover:not(:disabled) { border-color: var(--cyan); color: var(--ink); }
+.weapon-opt-btn.active {
+  background: rgba(14, 165, 233, 0.22);
+  border-color: var(--cyan);
+  color: #f0f9ff;
+}
+.weapon-opt-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+.weapon-opt-ammo {
+  font-family: ui-monospace, monospace;
+  font-size: 0.7rem;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(251, 191, 36, 0.18);
+  color: var(--amber);
+}
+.weapon-opt-ammo.is-empty {
+  background: rgba(220, 38, 38, 0.24);
+  color: #fca5a5;
+}
 
 .forecast-columns { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: stretch; }
 .fc-side { background: rgba(11, 17, 24, 0.65); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px; text-align: center; }

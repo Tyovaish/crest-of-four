@@ -1,5 +1,5 @@
 // Network-first Service Worker for Sector Three PWA (always loads latest deploys online, works offline)
-const CACHE_NAME = 'sector-three-v14';
+const CACHE_NAME = 'sector-three-v15';
 const ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const ASSETS = [
   './manifest.json',
   './src/app.js',
   './src/data.js',
+  './src/hex.js',
   './src/rng.js',
   './src/mapGen.js',
   './src/fog.js',

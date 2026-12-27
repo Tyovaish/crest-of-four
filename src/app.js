@@ -23,6 +23,10 @@ import {
   computeBattleForecast,
   resolveCombat,
   getHealAmount,
+  getUsableWeaponsForDist,
+  hasWeaponAmmo,
+  needsReload,
+  reloadUnitWeapons,
   applyLevelUpIfReady,
   manhattan,
 } from './combat.js';
@@ -99,7 +103,7 @@ function init() {
   // Check if launched via shared Online Turn Code link (#code=...)
   if (location.hash && location.hash.includes('code=')) {
     const decoded = decodeStateCode(location.hash);
-    if (decoded && (decoded.v === 1 || decoded.v === 2)) {
+    if (decoded && (decoded.v === 1 || decoded.v === 2 || decoded.v === 3)) {
       loadTurnCodePayload(decoded);
       history.replaceState(null, '', location.pathname + location.search);
     }
@@ -255,7 +259,7 @@ function bindUiEvents() {
     const coords = getAttackCoordsFrom(app.selectedUnit, app.selectedUnit.x, app.selectedUnit.y);
     app.attackPreviewTiles = coords;
     app.healPreviewTiles = null;
-    showToast('Tap a spotted hostile target to fire.');
+    showToast('Tap a spotted alien target to fire.');
   });
   $('btn-act-heal').addEventListener('click', () => {
     if (!app.selectedUnit) return;
@@ -264,6 +268,10 @@ function bindUiEvents() {
     app.healPreviewTiles = getHealCoordsFrom(app.selectedUnit, app.selectedUnit.x, app.selectedUnit.y);
     app.attackPreviewTiles = null;
     showToast('Tap an injured ally to restore HP.');
+  });
+  $('btn-act-reload').addEventListener('click', async () => {
+    if (!app.selectedUnit) return;
+    await executeReload(app.selectedUnit);
   });
   $('btn-act-wait').addEventListener('click', () => {
     if (!app.selectedUnit) return;
@@ -325,7 +333,7 @@ function bindUiEvents() {
   $('btn-code-load').addEventListener('click', () => {
     const raw = $('code-textarea').value;
     const payload = decodeStateCode(raw);
-    if (!payload || (payload.v !== 1 && payload.v !== 2)) {
+    if (!payload || ![1, 2, 3].includes(payload.v)) {
       $('code-feedback').style.color = '#a63232';
       $('code-feedback').textContent = 'Invalid turn code. Please check and try again.';
       return;
@@ -584,18 +592,20 @@ function updateUnitInspector(unit) {
     return;
   }
   const cls = HERO_CLASSES[unit.classId];
+  const prim = unit.weapons?.[0];
+  const ammoLabel = prim && prim.maxAmmo !== null ? ` · ${prim.ammo}/${prim.maxAmmo}` : '';
   $('unit-card-empty').classList.add('hidden');
   $('unit-card-body').classList.remove('hidden');
   $('uc-name').textContent = unit.name;
-  $('uc-class').textContent = `${cls.name} · R${unit.level}${unit.acted ? ' · Done' : ''}`;
+  $('uc-class').textContent = `${unit.displayClass || cls.name} · R${unit.level}${ammoLabel}${unit.acted ? ' · Done' : ''}`;
   const badge = $('uc-team-badge');
-  badge.textContent = unit.team === 'blue' ? 'Alpha' : 'Hostile';
+  badge.textContent = unit.team === 'blue' ? 'Alpha' : 'Alien';
   badge.className = `team-badge ${unit.team === 'blue' ? 'badge-blue' : 'badge-red'}`;
 
   $('uc-hp-text').textContent = `${unit.hp} / ${unit.maxHp}`;
   const fill = $('uc-hp-fill');
   fill.style.width = `${Math.max(0, (unit.hp / unit.maxHp) * 100)}%`;
-  fill.style.background = unit.team === 'blue' ? '#38bdf8' : '#f87171';
+  fill.style.background = unit.team === 'blue' ? '#38bdf8' : '#4ade80';
 
   $('uc-atk').textContent = unit.atk;
   $('uc-skl').textContent = unit.skl;
@@ -604,7 +614,7 @@ function updateUnitInspector(unit) {
   $('uc-res').textContent = unit.res;
   $('uc-mov').textContent = cls.mov;
 
-  $('uc-weapon-icon').innerHTML = `${WEAPON_SVG[cls.weapon]} ${WEAPON_TYPES[cls.weapon].label}`;
+  $('uc-weapon-icon').innerHTML = `${WEAPON_SVG[prim?.type || cls.weapon]} ${prim?.name || WEAPON_TYPES[cls.weapon].label}`;
   $('uc-trait-name').textContent = cls.trait;
   $('uc-trait-desc').textContent = cls.traitDesc;
 }
@@ -618,6 +628,7 @@ function updateTerrainInspector(x, y) {
   const avo = t.avo + (app.level.mutator?.id === 'mist' && t.id === 'forest' ? 10 : 0);
   $('tc-avo').textContent = `+${avo}%`;
   const extra = [];
+  if (t.coverPenalty > 0) extra.push(`Cover -${t.coverPenalty}%`);
   if (t.heal > 0) extra.push(`Heal +${t.heal + (app.level.mutator?.id === 'blessed' ? 3 : 0)}`);
   if (t.atkBonus > 0) extra.push(`Atk +${t.atkBonus}`);
   if (t.opaque) extra.push('Blocks LoS');
@@ -947,7 +958,8 @@ function findBestAttackTile(unit, enemy) {
   let bestScore = -999;
   for (const pos of app.reachableTiles.values()) {
     const d = manhattan(pos.x, pos.y, enemy.x, enemy.y);
-    if (d < cls.minRange || d > cls.maxRange) continue;
+    const usable = getUsableWeaponsForDist(unit, d).some((o) => o.usable);
+    if (!usable) continue;
     const t = TERRAINS[app.level.grid[pos.y][pos.x]];
     const stayBonus = pos.x === unit.x && pos.y === unit.y ? 2 : 0;
     const score = t.def * 3 + t.avo * 0.2 + stayBonus + (cls.id === 'lancer' && pos.path.length - 1 >= 3 ? 3 : 0);
@@ -978,11 +990,13 @@ function enterActionPhase(unit) {
     return occ && occ.team === unit.team && occ.id !== unit.id && occ.hp < occ.maxHp;
   });
 
+  const canReload = needsReload(unit);
   app.attackPreviewTiles = enemiesInRange.length ? atkCoords : null;
   app.healPreviewTiles = injuredAllies.length ? healCoords : null;
 
   $('btn-act-attack').classList.toggle('hidden', enemiesInRange.length === 0);
   $('btn-act-heal').classList.toggle('hidden', injuredAllies.length === 0);
+  $('btn-act-reload').classList.toggle('hidden', !canReload);
   $('unit-action-menu').classList.remove('hidden');
   updateUnitInspector(unit);
 }
@@ -1029,14 +1043,55 @@ function updateForecastBar(prefix, unit, projHp) {
   afterEl.classList.toggle('is-lethal', projHp <= 0);
 }
 
-function openForecast(attacker, defender) {
-  const fc = computeBattleForecast(attacker, defender, { x: attacker.x, y: attacker.y }, app.level, app.movedDist);
+function openForecast(attacker, defender, forcedWeaponIdx = null) {
+  const fc = computeBattleForecast(
+    attacker,
+    defender,
+    { x: attacker.x, y: attacker.y },
+    app.level,
+    app.movedDist,
+    forcedWeaponIdx
+  );
   app.pendingForecast = fc;
 
-  $('fc-range-pill').textContent = `Range ${fc.dist}`;
-  $('fc-atk-team').textContent = attacker.team === 'blue' ? 'Alpha Squad' : 'Hostile';
+  $('fc-range-pill').textContent = `Rng ${fc.dist}`;
+  const coverBadge = $('fc-cover-badge');
+  if (fc.atk.cover && fc.atk.cover.penalty > 0) {
+    coverBadge.textContent = fc.atk.cover.label;
+    coverBadge.classList.remove('hidden');
+  } else {
+    coverBadge.classList.add('hidden');
+  }
+
+  // Render interactive Weapon Selector strip (switch weapons live!)
+  const picker = $('fc-weapon-picker');
+  picker.innerHTML = '';
+  const allWeapons = attacker.weapons || [];
+  allWeapons.forEach((w, idx) => {
+    const inRange = fc.dist >= w.minRange && fc.dist <= w.maxRange;
+    const hasAmmo = hasWeaponAmmo(w);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `weapon-opt-btn${idx === fc.atkWeaponIdx ? ' active' : ''}`;
+    btn.disabled = !inRange || !hasAmmo;
+    const ammoStr = w.maxAmmo === null ? '∞' : `${w.ammo}/${w.maxAmmo}`;
+    btn.innerHTML = `
+      <span>${w.name}</span>
+      <span class="weapon-opt-ammo${!hasAmmo ? ' is-empty' : ''}">${!hasAmmo ? 'EMPTY' : !inRange ? `R${w.minRange}-${w.maxRange}` : ammoStr}</span>
+    `;
+    btn.addEventListener('click', () => {
+      sfx.select();
+      openForecast(attacker, defender, idx);
+    });
+    picker.appendChild(btn);
+  });
+
+  // Disable Fire confirm button if selected weapon has no ammo
+  $('btn-fc-confirm').disabled = !hasWeaponAmmo(fc.atkWeapon);
+
+  $('fc-atk-team').textContent = attacker.isAlien ? 'Alien' : 'Alpha Squad';
   $('fc-atk-name').textContent = attacker.name;
-  $('fc-atk-class').textContent = `${HERO_CLASSES[attacker.classId].name} (${fc.atk.dmgType})`;
+  $('fc-atk-class').textContent = `${fc.atkWeapon?.name || attacker.displayClass} (${fc.atk.dmgType})`;
   $('fc-atk-hp-before').textContent = attacker.hp;
   $('fc-atk-hp-after').textContent = fc.projAtkHp;
   updateForecastBar('fc-atk', attacker, fc.projAtkHp);
@@ -1047,9 +1102,9 @@ function openForecast(attacker, defender) {
     fc.atk.tri === 1 ? '<span class="tri-adv">▲ Advantage</span>' :
     fc.atk.tri === -1 ? '<span class="tri-dis">▼ Disadvantage</span>' : '';
 
-  $('fc-def-team').textContent = defender.team === 'blue' ? 'Alpha Squad' : 'Hostile';
+  $('fc-def-team').textContent = defender.isAlien ? 'Alien' : 'Alpha Squad';
   $('fc-def-name').textContent = defender.name;
-  $('fc-def-class').textContent = `${HERO_CLASSES[defender.classId].name}`;
+  $('fc-def-class').textContent = `${defender.displayClass || HERO_CLASSES[defender.classId].name}`;
   $('fc-def-hp-before').textContent = defender.hp;
   $('fc-def-hp-after').textContent = fc.projDefHp;
   updateForecastBar('fc-def', defender, fc.projDefHp);
@@ -1073,6 +1128,19 @@ function openForecast(attacker, defender) {
   $('modal-forecast').classList.remove('hidden');
 }
 
+async function executeReload(unit) {
+  app.phase = 'animating';
+  $('unit-action-menu').classList.add('hidden');
+  app.attackPreviewTiles = null;
+  app.healPreviewTiles = null;
+  sfx.reload();
+  reloadUnitWeapons(unit);
+  app.renderer.spawnBurst(unit.x, unit.y, '#fbbf24', 10);
+  app.renderer.addFloater(unit.x, unit.y, 'RELOADED', '#fde68a', false);
+  await sleep(320);
+  finishUnitAction(unit);
+}
+
 async function executeCombatSequence(fc) {
   app.phase = 'animating';
   $('unit-action-menu').classList.add('hidden');
@@ -1085,25 +1153,33 @@ async function executeCombatSequence(fc) {
   for (const ev of result.events) {
     const actor = ev.side === 'atk' ? attacker : defender;
     const victim = ev.side === 'atk' ? defender : attacker;
-    const aCls = HERO_CLASSES[actor.classId];
+    const usedWep = ev.side === 'atk' ? fc.atkWeapon : fc.defWeapon;
+    const wepType = usedWep?.type || HERO_CLASSES[actor.classId].weapon;
 
-    // Direction toward target
     const dx = victim.x - actor.x;
     const dy = victim.y - actor.y;
     const len = Math.hypot(dx, dy) || 1;
 
-    if (aCls.weapon === 'bow' || aCls.weapon === 'tome' || aCls.weapon === 'staff') {
-      app.renderer.spawnProjectile(actor, victim, aCls.weapon, 0.22);
-      await sleep(190);
-    } else {
-      // Melee lunge
+    if (wepType === 'sword') {
       app.renderer.setUnitOffset(actor.id, (dx / len) * 18, (dy / len) * 18, 0);
       await sleep(110);
       app.renderer.clearUnitOffset(actor.id);
+    } else {
+      app.renderer.projectiles.push({
+        ax: app.renderer.tileCenter(actor.x, actor.y).x,
+        ay: app.renderer.tileCenter(actor.x, actor.y).y,
+        bx: app.renderer.tileCenter(victim.x, victim.y).x,
+        by: app.renderer.tileCenter(victim.x, victim.y).y,
+        type: wepType,
+        isAlien: actor.isAlien,
+        t: 0,
+        duration: 0.19,
+      });
+      await sleep(180);
     }
 
     if (ev.isHit) {
-      sfx.hit(aCls.weapon, ev.isCrit);
+      sfx.hit(wepType, ev.isCrit);
       app.renderer.setUnitOffset(victim.id, (dx / len) * 6, (dy / len) * 6, 0.75);
       app.renderer.shake(ev.isCrit ? 10 : 4, ev.isCrit ? 0.28 : 0.14);
       app.renderer.spawnBurst(victim.x, victim.y, ev.isCrit ? '#facc15' : '#ef4444', ev.isCrit ? 20 : 10);
@@ -1289,10 +1365,19 @@ async function runAiTurn() {
 
     if (decision.action === 'attack' && decision.target && decision.target.alive) {
       app.renderer.centerOnTile(decision.target.x, decision.target.y);
-      const fc = computeBattleForecast(unit, decision.target, { x: unit.x, y: unit.y }, app.level, app.movedDist);
+      const fc = computeBattleForecast(
+        unit,
+        decision.target,
+        { x: unit.x, y: unit.y },
+        app.level,
+        app.movedDist,
+        decision.weaponIdx
+      );
       await executeCombatSequence(fc);
     } else if (decision.action === 'heal' && decision.target && decision.target.alive) {
       await executeHeal(unit, decision.target);
+    } else if (decision.action === 'reload') {
+      await executeReload(unit);
     } else {
       finishUnitAction(unit);
     }
@@ -1307,7 +1392,7 @@ function checkVictory() {
   const blueAlive = app.units.filter((u) => u.alive && u.team === 'blue').length;
   const redAlive = app.units.filter((u) => u.alive && u.team === 'red').length;
   if (redAlive === 0) {
-    showVictory('blue', 'All 3 hostiles neutralized!');
+    showVictory('blue', 'All 3 alien contacts neutralized!');
     return true;
   }
   if (blueAlive === 0) {
@@ -1324,7 +1409,7 @@ function showVictory(winner, reason) {
   else sfx.defeat();
 
   $('result-badge').textContent = app.mode === 'ai' ? (blueWon ? 'Mission Complete' : 'Squad Lost') : 'Match Complete';
-  $('result-title').textContent = blueWon ? 'Alpha Squad Prevails!' : 'Hostile Squad Prevails!';
+  $('result-title').textContent = blueWon ? 'Alpha Squad Prevails!' : 'Aliens Overrun Sector!';
   $('result-reason').textContent = reason;
 
   let mvp = app.units.find((u) => u.team === winner) || app.units[0];
@@ -1348,7 +1433,7 @@ function showVictory(winner, reason) {
 // ========== ONLINE TURN CODE (ASYNC 2P) ==========
 function exportTurnCodePayload() {
   return {
-    v: 2,
+    v: 3,
     seed: app.seed,
     biome: app.level.biome.id,
     team: app.currentTeam,
@@ -1363,6 +1448,7 @@ function exportTurnCodePayload() {
       y: u.y,
       a: u.alive ? 1 : 0,
       st: u.shrineTurns || 0,
+      am: (u.weapons || []).map((w) => w.ammo),
     })),
   };
 }
@@ -1384,6 +1470,13 @@ function loadTurnCodePayload(p) {
     h.alive = u.a === 1 && h.hp > 0;
     h.shrineTurns = u.st || 0;
     h.acted = false;
+    if (Array.isArray(u.am)) {
+      h.weapons.forEach((w, idx) => {
+        if (w.maxAmmo !== null && typeof u.am[idx] === 'number') {
+          w.ammo = Math.max(0, Math.min(w.maxAmmo, u.am[idx]));
+        }
+      });
+    }
     return h;
   });
   app.phase = 'idle';

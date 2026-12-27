@@ -1,9 +1,11 @@
-// Pure tactical pathfinding, range calculation, weapon triangle, and Fire Emblem combat engine
+// Pure hexagonal tactical pathfinding, multi-weapon ammo/reload, directional cover hit penalties, and combat engine
 
 import { HERO_CLASSES, WEAPON_TYPES, TERRAINS, GRID_COLS, GRID_ROWS } from './data.js';
+import { hexDistance, getHexNeighbors } from './hex.js';
+import { computeCoverPenalty } from './fog.js';
 
 export function manhattan(ax, ay, bx, by) {
-  return Math.abs(ax - bx) + Math.abs(ay - by);
+  return hexDistance(ax, ay, bx, by);
 }
 
 export function getUnitAt(units, x, y) {
@@ -19,9 +21,7 @@ export function getEffectiveMove(unit, level) {
   const cls = HERO_CLASSES[unit.classId];
   let mov = cls.mov;
   const startTile = level.grid[unit.y]?.[unit.x];
-  if (level.mutator?.id === 'tailwind' && startTile === 'road') {
-    mov += 1;
-  }
+  if (level.mutator?.id === 'tailwind' && startTile === 'road') mov += 1;
   return mov;
 }
 
@@ -32,7 +32,58 @@ export function getMoveCost(unit, terrainId) {
   return terrain.costs[cls.moveType] ?? 1;
 }
 
-// Returns Map<"x,y", { x, y, cost, path: [{x,y}, ...] }> of reachable empty tiles (plus unit's own tile)
+// Weapon & Ammo helpers
+export function hasWeaponAmmo(w) {
+  return w && (w.maxAmmo === null || w.ammo > 0);
+}
+
+export function needsReload(unit) {
+  return unit.weapons?.some((w) => w.maxAmmo !== null && w.ammo < w.maxAmmo) || false;
+}
+
+export function reloadUnitWeapons(unit) {
+  let reloadedCount = 0;
+  for (const w of unit.weapons || []) {
+    if (w.maxAmmo !== null && w.ammo < w.maxAmmo) {
+      w.ammo = w.maxAmmo;
+      reloadedCount += 1;
+    }
+  }
+  return reloadedCount;
+}
+
+export function getUsableWeaponsForDist(unit, dist) {
+  const out = [];
+  (unit.weapons || []).forEach((w, idx) => {
+    if (dist >= w.minRange && dist <= w.maxRange) {
+      out.push({ weapon: w, index: idx, usable: hasWeaponAmmo(w) });
+    }
+  });
+  return out;
+}
+
+export function getMaxWeaponRange(unit) {
+  let minR = 99;
+  let maxR = 1;
+  let anyAmmo = false;
+  for (const w of unit.weapons || []) {
+    if (!hasWeaponAmmo(w)) continue;
+    anyAmmo = true;
+    minR = Math.min(minR, w.minRange);
+    maxR = Math.max(maxR, w.maxRange);
+  }
+  if (!anyAmmo) return { minRange: 0, maxRange: 0, anyAmmo: false };
+  return { minRange: minR, maxRange: maxR, anyAmmo: true };
+}
+
+export function getBestCounterWeaponIndex(defender, dist) {
+  const opts = getUsableWeaponsForDist(defender, dist).filter((o) => o.usable);
+  if (!opts.length) return -1;
+  opts.sort((a, b) => (b.weapon.dmgMod + b.weapon.hitMod * 0.1) - (a.weapon.dmgMod + a.weapon.hitMod * 0.1));
+  return opts[0].index;
+}
+
+// Returns Map<"x,y", { x, y, cost, path }> of reachable hexes
 export function getReachableTiles(unit, units, level) {
   const maxMov = getEffectiveMove(unit, level);
   const startKey = `${unit.x},${unit.y}`;
@@ -40,33 +91,27 @@ export function getReachableTiles(unit, units, level) {
   visited.set(startKey, { x: unit.x, y: unit.y, cost: 0, path: [{ x: unit.x, y: unit.y }] });
 
   const pq = [{ x: unit.x, y: unit.y, cost: 0, path: [{ x: unit.x, y: unit.y }] }];
-  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
   while (pq.length > 0) {
     pq.sort((a, b) => a.cost - b.cost);
     const cur = pq.shift();
 
-    for (const [dx, dy] of dirs) {
-      const nx = cur.x + dx;
-      const ny = cur.y + dy;
-      if (nx < 0 || nx >= GRID_COLS || ny < 0 || ny >= GRID_ROWS) continue;
-
-      const occupant = getUnitAt(units, nx, ny);
-      // Cannot move through enemy units
+    for (const n of getHexNeighbors(cur.x, cur.y)) {
+      const occupant = getUnitAt(units, n.x, n.y);
       if (occupant && occupant.team !== unit.team) continue;
 
-      const stepCost = getMoveCost(unit, level.grid[ny][nx]);
+      const stepCost = getMoveCost(unit, level.grid[n.y][n.x]);
       const newCost = cur.cost + stepCost;
       if (newCost > maxMov) continue;
 
-      const key = `${nx},${ny}`;
+      const key = `${n.x},${n.y}`;
       const prev = visited.get(key);
       if (!prev || newCost < prev.cost) {
         const entry = {
-          x: nx,
-          y: ny,
+          x: n.x,
+          y: n.y,
           cost: newCost,
-          path: [...cur.path, { x: nx, y: ny }],
+          path: [...cur.path, { x: n.x, y: n.y }],
         };
         visited.set(key, entry);
         pq.push(entry);
@@ -74,7 +119,6 @@ export function getReachableTiles(unit, units, level) {
     }
   }
 
-  // Filter out tiles occupied by OTHER allies as final stopping spots
   const stoppable = new Map();
   for (const [key, val] of visited.entries()) {
     const occ = getUnitAt(units, val.x, val.y);
@@ -85,17 +129,19 @@ export function getReachableTiles(unit, units, level) {
   return stoppable;
 }
 
-// Compute all attackable tile coords from a specific position (x, y)
-export function getAttackCoordsFrom(unit, x, y) {
-  const cls = HERO_CLASSES[unit.classId];
+// Compute all attackable hex coords from (x, y) using any loaded weapon on unit
+export function getAttackCoordsFrom(unit, x, y, forcedWeaponIdx = null) {
+  const weapons = forcedWeaponIdx !== null
+    ? (unit.weapons?.[forcedWeaponIdx] ? [unit.weapons[forcedWeaponIdx]] : [])
+    : (unit.weapons || []).filter(hasWeaponAmmo);
+  if (!weapons.length) return [];
+
   const coords = [];
-  for (let dy = -cls.maxRange; dy <= cls.maxRange; dy++) {
-    for (let dx = -cls.maxRange; dx <= cls.maxRange; dx++) {
-      const d = Math.abs(dx) + Math.abs(dy);
-      if (d < cls.minRange || d > cls.maxRange) continue;
-      const tx = x + dx;
-      const ty = y + dy;
-      if (tx >= 0 && tx < GRID_COLS && ty >= 0 && ty < GRID_ROWS) {
+  for (let ty = 0; ty < GRID_ROWS; ty++) {
+    for (let tx = 0; tx < GRID_COLS; tx++) {
+      const d = hexDistance(x, y, tx, ty);
+      if (d === 0) continue;
+      if (weapons.some((w) => d >= w.minRange && d <= w.maxRange)) {
         coords.push({ x: tx, y: ty });
       }
     }
@@ -107,13 +153,10 @@ export function getHealCoordsFrom(unit, x, y) {
   const cls = HERO_CLASSES[unit.classId];
   if (!cls.healRange) return [];
   const coords = [];
-  for (let dy = -cls.healRange; dy <= cls.healRange; dy++) {
-    for (let dx = -cls.healRange; dx <= cls.healRange; dx++) {
-      const d = Math.abs(dx) + Math.abs(dy);
-      if (d < 1 || d > cls.healRange) continue;
-      const tx = x + dx;
-      const ty = y + dy;
-      if (tx >= 0 && tx < GRID_COLS && ty >= 0 && ty < GRID_ROWS) {
+  for (let ty = 0; ty < GRID_ROWS; ty++) {
+    for (let tx = 0; tx < GRID_COLS; tx++) {
+      const d = hexDistance(x, y, tx, ty);
+      if (d >= 1 && d <= cls.healRange) {
         coords.push({ x: tx, y: ty });
       }
     }
@@ -121,7 +164,6 @@ export function getHealCoordsFrom(unit, x, y) {
   return coords;
 }
 
-// Compute combined threat zone (attack range from all reachable tiles) for a unit or team
 export function getThreatSet(unit, units, level) {
   const reachable = getReachableTiles(unit, units, level);
   const threats = new Set();
@@ -146,93 +188,103 @@ export function getTeamDangerZone(team, units, level, visibleSet = null) {
   return danger;
 }
 
-export function getTriangleRelation(atkWeaponId, defWeaponId) {
-  const wA = WEAPON_TYPES[atkWeaponId];
-  if (wA.beats === defWeaponId) return 1;      // Advantage
-  if (wA.losesTo === defWeaponId) return -1;   // Disadvantage
-  return 0;                                    // Neutral
+export function getTriangleRelation(atkWeaponType, defWeaponType) {
+  const wA = WEAPON_TYPES[atkWeaponType];
+  if (wA?.beats === defWeaponType) return 1;
+  if (wA?.losesTo === defWeaponType) return -1;
+  return 0;
 }
 
 export function getTileAvoidBonus(terrainId, level) {
   const t = TERRAINS[terrainId];
   let avo = t ? t.avo : 0;
-  if (level.mutator?.id === 'mist' && terrainId === 'forest') {
-    avo += 10;
-  }
+  if (level.mutator?.id === 'mist' && terrainId === 'forest') avo += 10;
   return avo;
 }
 
-function calcStrike(attacker, defender, atkPos, defPos, level, isInitiating, movedDist) {
+function calcStrike(attacker, defender, atkWeapon, defWeapon, atkPos, defPos, level, isInitiating, movedDist) {
   const aCls = HERO_CLASSES[attacker.classId];
   const dCls = HERO_CLASSES[defender.classId];
-  const wA = WEAPON_TYPES[aCls.weapon];
+  const wA = WEAPON_TYPES[atkWeapon.type];
   const aTerrainId = level.grid[atkPos.y][atkPos.x];
   const dTerrainId = level.grid[defPos.y][defPos.x];
   const aTerrain = TERRAINS[aTerrainId];
   const dTerrain = TERRAINS[dTerrainId];
-  const dist = manhattan(atkPos.x, atkPos.y, defPos.x, defPos.y);
+  const dist = hexDistance(atkPos.x, atkPos.y, defPos.x, defPos.y);
 
-  const tri = getTriangleRelation(aCls.weapon, dCls.weapon);
+  const tri = defWeapon ? getTriangleRelation(atkWeapon.type, defWeapon.type) : 0;
   const triHit = tri * 20;
   const triDmg = tri * 2;
 
-  let dmgBonus = aTerrain.atkBonus || 0;
+  let dmgBonus = (aTerrain.atkBonus || 0) + (atkWeapon.dmgMod || 0);
   if (level.mutator?.id === 'valor' && aTerrainId === 'hill') dmgBonus += 2;
-  if (aCls.id === 'halberdier' && isInitiating) dmgBonus += 3; // Cleave
-  if (aCls.id === 'vanguard' && !isInitiating) dmgBonus += 2;  // Riposte
-  if (aCls.id === 'lancer' && isInitiating && movedDist >= 3) dmgBonus += 2; // Charge
-  if (aCls.id === 'pyromancer' && aTerrainId === 'hill') dmgBonus += 2; // Arcane high ground
+  if (aCls.id === 'halberdier' && isInitiating) dmgBonus += 3;
+  if (aCls.id === 'vanguard' && !isInitiating) dmgBonus += 2;
+  if (aCls.id === 'lancer' && isInitiating && movedDist >= 3) dmgBonus += 2;
+  if (aCls.id === 'pyromancer' && aTerrainId === 'hill') dmgBonus += 2;
 
   let dmgReduce = dTerrain.def || 0;
   if (dCls.id === 'bulwark' && (dTerrainId === 'forest' || dTerrainId === 'fort' || dTerrainId === 'hill' || dTerrainId === 'ruin' || dTerrainId === 'shrine')) {
-    dmgReduce += 3; // Bastion
+    dmgReduce += 3;
   }
 
   const defStatVal = wA.defStat === 'res' ? defender.res : defender.def;
-  const rawDmg = attacker.atk + triDmg + dmgBonus - defStatVal - dmgReduce;
-  const dmg = Math.max(1, rawDmg);
+  const dmg = Math.max(1, attacker.atk + triDmg + dmgBonus - defStatVal - dmgReduce);
 
+  // Directional line-of-fire cover penalty when shooting OVER vehicles, barriers, or high cover!
+  const cover = computeCoverPenalty(level, atkPos.x, atkPos.y, defPos.x, defPos.y);
   const targetAvo = defender.spd * 2 + Math.floor(defender.lck / 2) + getTileAvoidBonus(dTerrainId, level);
-  const hit = Math.max(45, Math.min(100, wA.baseHit + attacker.skl * 2 + triHit - targetAvo));
+  const hit = Math.max(
+    25,
+    Math.min(100, wA.baseHit + (atkWeapon.hitMod || 0) + attacker.skl * 2 + triHit - targetAvo - cover.penalty)
+  );
 
-  let crit = wA.baseCrit + Math.floor(attacker.skl / 2) - Math.floor(defender.lck / 2);
-  if (aCls.id === 'archer' && dist === 2) crit += 15; // Deadeye
-  if (aCls.id === 'assassin') crit += 18; // Shadowstep
+  let crit = wA.baseCrit + (atkWeapon.critMod || 0) + Math.floor(attacker.skl / 2) - Math.floor(defender.lck / 2);
+  if (aCls.id === 'archer' && dist >= 2) crit += 15;
+  if (aCls.id === 'assassin') crit += 18;
   if (level.mutator?.id === 'bloodmoon') crit += 10;
-  crit = Math.max(0, Math.min(60, crit));
+  crit = Math.max(0, Math.min(65, crit));
 
-  return { dmg, hit, crit, tri, dmgType: wA.defStat === 'res' ? 'Mag' : 'Phys' };
+  return { dmg, hit, crit, tri, dmgType: wA.defStat === 'res' ? 'Psi' : 'Kin', cover };
 }
 
-export function computeBattleForecast(attacker, defender, atkPos, level, movedDist = 0) {
+export function computeBattleForecast(attacker, defender, atkPos, level, movedDist = 0, forcedAtkWeaponIdx = null) {
   const defPos = { x: defender.x, y: defender.y };
-  const dist = manhattan(atkPos.x, atkPos.y, defPos.x, defPos.y);
-  const dCls = HERO_CLASSES[defender.classId];
+  const dist = hexDistance(atkPos.x, atkPos.y, defPos.x, defPos.y);
 
-  const atkStrike = calcStrike(attacker, defender, atkPos, defPos, level, true, movedDist);
-  const canCounter = dist >= dCls.minRange && dist <= dCls.maxRange;
+  // Choose attacker weapon: forced index if valid & in range & has ammo, else best usable
+  let atkWeaponIdx = forcedAtkWeaponIdx;
+  const candidates = getUsableWeaponsForDist(attacker, dist);
+  if (atkWeaponIdx === null || !candidates.some((c) => c.index === atkWeaponIdx && c.usable)) {
+    const firstUsable = candidates.find((c) => c.usable);
+    atkWeaponIdx = firstUsable ? firstUsable.index : (candidates[0]?.index ?? 0);
+  }
+  const atkWeapon = attacker.weapons[atkWeaponIdx];
+  const defWeaponIdx = getBestCounterWeaponIndex(defender, dist);
+  const defWeapon = defWeaponIdx >= 0 ? defender.weapons[defWeaponIdx] : null;
+  const canCounter = Boolean(defWeapon);
+
+  const atkStrike = calcStrike(attacker, defender, atkWeapon, defWeapon, atkPos, defPos, level, true, movedDist);
   const defStrike = canCounter
-    ? calcStrike(defender, attacker, defPos, atkPos, level, false, 0)
+    ? calcStrike(defender, attacker, defWeapon, atkWeapon, defPos, atkPos, level, false, 0)
     : null;
 
   const atkDoubles = attacker.spd >= defender.spd + 4;
   const defDoubles = canCounter && defender.spd >= attacker.spd + 4;
 
-  // Deterministic expected HP after (assuming non-crit hits land for preview clarity)
   let projDefHp = Math.max(0, defender.hp - atkStrike.dmg);
   let projAtkHp = attacker.hp;
-  if (canCounter && projDefHp > 0) {
-    projAtkHp = Math.max(0, projAtkHp - defStrike.dmg);
-  }
-  if (atkDoubles && projAtkHp > 0 && projDefHp > 0) {
-    projDefHp = Math.max(0, projDefHp - atkStrike.dmg);
-  } else if (defDoubles && projAtkHp > 0 && projDefHp > 0) {
-    projAtkHp = Math.max(0, projAtkHp - defStrike.dmg);
-  }
+  if (canCounter && projDefHp > 0) projAtkHp = Math.max(0, projAtkHp - defStrike.dmg);
+  if (atkDoubles && projAtkHp > 0 && projDefHp > 0) projDefHp = Math.max(0, projDefHp - atkStrike.dmg);
+  else if (defDoubles && projAtkHp > 0 && projDefHp > 0) projAtkHp = Math.max(0, projAtkHp - defStrike.dmg);
 
   return {
     attacker,
     defender,
+    atkWeaponIdx,
+    atkWeapon,
+    defWeaponIdx,
+    defWeapon,
     dist,
     atk: { ...atkStrike, hits: atkDoubles ? 2 : 1 },
     def: defStrike ? { ...defStrike, hits: defDoubles ? 2 : 1 } : null,
@@ -245,49 +297,38 @@ export function computeBattleForecast(attacker, defender, atkPos, level, movedDi
   };
 }
 
-// Resolve combat into an ordered sequence of strike events for animation
 export function resolveCombat(forecast) {
   const events = [];
   let atkHp = forecast.attacker.hp;
   let defHp = forecast.defender.hp;
 
+  // Spend 1 ammo per engagement on finite weapons
+  if (forecast.atkWeapon && forecast.atkWeapon.maxAmmo !== null && forecast.atkWeapon.ammo > 0) {
+    forecast.atkWeapon.ammo -= 1;
+  }
+
   const executeStrike = (side, strike) => {
-    const rollHit = Math.random() * 100;
-    const isHit = rollHit < strike.hit;
+    const isHit = Math.random() * 100 < strike.hit;
     let isCrit = false;
     let dealt = 0;
-
     if (isHit) {
       isCrit = Math.random() * 100 < strike.crit;
       dealt = isCrit ? Math.round(strike.dmg * 2.5) : strike.dmg;
     }
-
-    if (side === 'atk') {
-      defHp = Math.max(0, defHp - dealt);
-    } else {
-      atkHp = Math.max(0, atkHp - dealt);
-    }
-
-    events.push({
-      side, // 'atk' | 'def'
-      isHit,
-      isCrit,
-      dmg: dealt,
-      atkHpAfter: atkHp,
-      defHpAfter: defHp,
-    });
+    if (side === 'atk') defHp = Math.max(0, defHp - dealt);
+    else atkHp = Math.max(0, atkHp - dealt);
+    events.push({ side, isHit, isCrit, dmg: dealt, atkHpAfter: atkHp, defHpAfter: defHp });
   };
 
-  // Classic Fire Emblem strike order: Atk -> (Def counter) -> (Atk follow-up) -> (Def follow-up)
   executeStrike('atk', forecast.atk);
   if (defHp > 0 && forecast.canCounter) {
+    if (forecast.defWeapon && forecast.defWeapon.maxAmmo !== null && forecast.defWeapon.ammo > 0) {
+      forecast.defWeapon.ammo -= 1;
+    }
     executeStrike('def', forecast.def);
   }
-  if (atkHp > 0 && defHp > 0 && forecast.atk.hits === 2) {
-    executeStrike('atk', forecast.atk);
-  } else if (atkHp > 0 && defHp > 0 && forecast.canCounter && forecast.def.hits === 2) {
-    executeStrike('def', forecast.def);
-  }
+  if (atkHp > 0 && defHp > 0 && forecast.atk.hits === 2) executeStrike('atk', forecast.atk);
+  else if (atkHp > 0 && defHp > 0 && forecast.canCounter && forecast.def.hits === 2) executeStrike('def', forecast.def);
 
   return {
     events,
@@ -314,13 +355,8 @@ export function applyLevelUpIfReady(unit, xpGain) {
     unit.hp = Math.min(unit.maxHp, unit.hp + 2);
     unit.atk += 1;
     unit.skl += 1;
-    if (unit.level % 2 === 0) {
-      unit.spd += 1;
-      unit.def += 1;
-    } else {
-      unit.res += 1;
-      unit.lck += 1;
-    }
+    if (unit.level % 2 === 0) { unit.spd += 1; unit.def += 1; }
+    else { unit.res += 1; unit.lck += 1; }
     return unit.level;
   }
   return null;

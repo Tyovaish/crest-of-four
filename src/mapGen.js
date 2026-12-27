@@ -1,4 +1,4 @@
-// Procedural tactical map generator with symmetry, landmarks, 3-soldier insertion zones, and reachability guarantees
+// Procedural hex map generator with symmetry, vehicles, barriers, LoS walls, 3-unit insertion zones, and hex BFS check
 
 import {
   GRID_COLS,
@@ -10,6 +10,7 @@ import {
   TERRAINS,
 } from './data.js';
 import { createRng } from './rng.js';
+import { getHexNeighbors } from './hex.js';
 
 function pick(rng, arr) {
   return arr[Math.floor(rng() * arr.length)];
@@ -21,7 +22,6 @@ function createEmptyGrid() {
   );
 }
 
-// Enforce rotational (180°) or horizontal symmetry for fair multiplayer tactics
 function setMirrored(grid, x, y, type, mode = 'rotational') {
   if (x >= 0 && x < GRID_COLS && y >= 0 && y < GRID_ROWS) {
     grid[y][x] = type;
@@ -38,17 +38,14 @@ function isReachable(grid, starts, targets) {
   const q = [...starts];
   for (const s of starts) seen.add(`${s.x},${s.y}`);
 
-  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   while (q.length) {
     const cur = q.shift();
-    for (const [dx, dy] of dirs) {
-      const nx = cur.x + dx;
-      const ny = cur.y + dy;
-      const k = `${nx},${ny}`;
-      if (nx < 0 || nx >= GRID_COLS || ny < 0 || ny >= GRID_ROWS || seen.has(k)) continue;
-      if (!TERRAINS[grid[ny][nx]].passable) continue;
+    for (const n of getHexNeighbors(cur.x, cur.y)) {
+      const k = `${n.x},${n.y}`;
+      if (seen.has(k)) continue;
+      if (!TERRAINS[grid[n.y][n.x]].passable) continue;
       seen.add(k);
-      q.push({ x: nx, y: ny });
+      q.push(n);
     }
   }
   return targets.every((t) => seen.has(`${t.x},${t.y}`));
@@ -61,57 +58,59 @@ export function generateLevel(seed, forcedBiomeId = null) {
     : pick(rng, BIOMES);
   const mutator = pick(rng, MUTATORS);
   const name = `${pick(rng, LEVEL_ADJECTIVES)} ${pick(rng, LEVEL_NOUNS)}`;
-  const symmetry = rng() < 0.6 ? 'rotational' : 'mirror';
-  const archetype = pick(rng, ['trench', 'walls', 'plaza', 'compound']);
+  const symmetry = rng() < 0.65 ? 'rotational' : 'mirror';
+  const archetype = pick(rng, ['convoy', 'trench', 'walls', 'plaza']);
 
   const grid = createEmptyGrid();
   const shrines = [{ x: 4, y: 3 }, { x: 5, y: 4 }];
 
-  if (archetype === 'trench') {
-    const bridgeRows = new Set([1, 6]);
-    if (rng() < 0.7) bridgeRows.add(rng() < 0.5 ? 3 : 4);
+  if (archetype === 'convoy') {
+    // Central transit highway with abandoned armored vehicles & barriers for directional cover firefights!
+    for (let x = 0; x < GRID_COLS; x++) {
+      grid[3][x] = 'road';
+      grid[4][x] = 'road';
+    }
+    setMirrored(grid, 2, 3, 'vehicle', symmetry);
+    setMirrored(grid, 3, 5, 'vehicle', symmetry);
+    setMirrored(grid, 3, 2, 'ruin', symmetry);
+    setMirrored(grid, 4, 6, 'ruin', symmetry);
+  } else if (archetype === 'trench') {
     for (let y = 0; y < GRID_ROWS; y++) {
       const rx = y < 4 ? 4 : 5;
-      if (y === 3 || y === 4 || bridgeRows.has(y)) {
+      if (y === 1 || y === 3 || y === 4 || y === 6) {
         grid[y][4] = 'road';
         grid[y][5] = 'road';
       } else {
         grid[y][rx] = 'water';
       }
     }
-    if (rng() < 0.65) {
-      setMirrored(grid, 4, 2, 'water', symmetry);
-      setMirrored(grid, 3, 2, 'plain', symmetry);
-    }
+    setMirrored(grid, 2, 4, 'vehicle', symmetry);
     grid[1][4] = 'road'; grid[1][5] = 'road';
     grid[6][4] = 'road'; grid[6][5] = 'road';
   } else if (archetype === 'walls') {
-    // Solid LoS-blocking concrete walls forming tactical ambush lanes
     const ridgeY = rng() < 0.5 ? 1 : 2;
     setMirrored(grid, 3, ridgeY, 'mountain', symmetry);
     setMirrored(grid, 4, ridgeY, 'mountain', symmetry);
     setMirrored(grid, 2, 5, 'mountain', symmetry);
+    setMirrored(grid, 2, 3, 'vehicle', symmetry);
     setMirrored(grid, 3, 4, 'road', symmetry);
-    setMirrored(grid, 2, 3, 'road', symmetry);
-    setMirrored(grid, 4, 0, 'road', symmetry);
-  } else if (archetype === 'plaza') {
+  } else {
     setMirrored(grid, 3, 2, 'ruin', symmetry);
     setMirrored(grid, 3, 5, 'ruin', symmetry);
     setMirrored(grid, 2, 3, 'fort', symmetry);
+    setMirrored(grid, 3, 3, 'vehicle', symmetry);
     setMirrored(grid, 4, 1, 'road', symmetry);
-    setMirrored(grid, 3, 3, 'road', symmetry);
-    setMirrored(grid, 4, 3, 'road', symmetry);
-  } else {
-    setMirrored(grid, 3, 1, 'water', symmetry);
-    setMirrored(grid, 4, 6, 'hill', symmetry);
-    setMirrored(grid, 2, 2, 'forest', symmetry);
-    setMirrored(grid, 2, 5, 'forest', symmetry);
-    setMirrored(grid, 3, 4, 'road', symmetry);
-    setMirrored(grid, 3, 3, 'mountain', symmetry);
   }
 
-  // Scatter tactical cover blocks, elevation platforms, and barricades
-  const coverCount = 5 + Math.floor(rng() * 5);
+  // Always guarantee at least 1 extra symmetric pair of Vehicles so directional cover shines on every map
+  if (rng() < 0.9) {
+    const vx = 2 + Math.floor(rng() * 2);
+    const vy = rng() < 0.5 ? 1 : 6;
+    if (grid[vy][vx] === 'plain') setMirrored(grid, vx, vy, 'vehicle', symmetry);
+  }
+
+  // Scatter High Cover, Elevation, and Barriers
+  const coverCount = 4 + Math.floor(rng() * 4);
   for (let i = 0; i < coverCount; i++) {
     const x = 1 + Math.floor(rng() * 4);
     const y = Math.floor(rng() * GRID_ROWS);
@@ -132,18 +131,16 @@ export function generateLevel(seed, forcedBiomeId = null) {
     if (grid[y][x] === 'plain') setMirrored(grid, x, y, 'ruin', symmetry);
   }
 
-  // Extra solid sightline blockers for exciting Fog of War flanking
-  if (rng() < 0.85) setMirrored(grid, 2, 1, 'mountain', symmetry);
-  if (rng() < 0.65 && archetype !== 'trench') setMirrored(grid, 3, 6, 'mountain', symmetry);
+  // Solid sightline blocker walls
+  if (rng() < 0.8) setMirrored(grid, 2, 1, 'mountain', symmetry);
 
   // Symmetric Med-Bays
   setMirrored(grid, 2, 2 + Math.floor(rng() * 2), 'fort', symmetry);
-  if (rng() < 0.55) setMirrored(grid, 3, 5, 'fort', symmetry);
 
-  // Twin central Data Relay objectives
+  // Twin central Data Relays
   for (const s of shrines) grid[s.y][s.x] = 'shrine';
 
-  // Guaranteed clear insertion points for strictly 3 soldiers per side
+  // Guaranteed clear insertion hexes for strictly 3 soldiers / 3 aliens
   const blueSpawns = [
     { x: 0, y: 2 },
     { x: 1, y: 3 },
@@ -161,7 +158,6 @@ export function generateLevel(seed, forcedBiomeId = null) {
     }
   }
 
-  // Verify reachability across all spawns and relays
   if (!isReachable(grid, [blueSpawns[0]], [...redSpawns, ...shrines])) {
     for (let x = 0; x < GRID_COLS; x++) {
       if (grid[3][x] !== 'shrine') grid[3][x] = 'road';

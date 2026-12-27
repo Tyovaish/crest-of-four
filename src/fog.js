@@ -1,39 +1,24 @@
-// Fog of War & Line-of-Sight raycaster (Bresenham check against opaque Wall tiles)
+// Hexagonal Fog of War, Bresenham/cube Line-of-Sight, and directional cover penalties (shooting over vehicles/barriers)
 
 import { GRID_COLS, GRID_ROWS, HERO_CLASSES, TERRAINS } from './data.js';
+import { hexDistance, getHexLine } from './hex.js';
 
 export function hasLineOfSight(level, x0, y0, x1, y1) {
-  let dx = Math.abs(x1 - x0);
-  let dy = Math.abs(y1 - y0);
-  let sx = x0 < x1 ? 1 : -1;
-  let sy = y0 < y1 ? 1 : -1;
-  let err = dx - dy;
-
-  let cx = x0;
-  let cy = y0;
-
-  while (true) {
-    if (cx === x1 && cy === y1) return true;
-    // Skip checking the viewer's own tile; intermediate opaque walls block sight
-    if (!(cx === x0 && cy === y0)) {
-      const tId = level.grid[cy]?.[cx];
-      if (tId && TERRAINS[tId]?.opaque) {
-        return false;
-      }
+  const line = getHexLine(x0, y0, x1, y1);
+  for (let i = 1; i < line.length - 1; i++) {
+    const p = line[i];
+    const tId = level.grid[p.y]?.[p.x];
+    if (tId && TERRAINS[tId]?.opaque) {
+      return false;
     }
-    const e2 = 2 * err;
-    if (e2 > -dy) { err -= dy; cx += sx; }
-    if (e2 < dx)  { err += dx; cy += sy; }
   }
+  return true;
 }
 
 export function getUnitVisionRadius(unit, level) {
   const cls = HERO_CLASSES[unit.classId];
   let vision = cls.vision || 4;
-  // Standing on Elevation grants +1 sight radius!
-  if (level.grid[unit.y]?.[unit.x] === 'hill') {
-    vision += 1;
-  }
+  if (level.grid[unit.y]?.[unit.x] === 'hill') vision += 1;
   return vision;
 }
 
@@ -44,8 +29,7 @@ export function computeTeamVision(team, units, level) {
     const r = getUnitVisionRadius(u, level);
     for (let y = 0; y < GRID_ROWS; y++) {
       for (let x = 0; x < GRID_COLS; x++) {
-        const dist = Math.hypot(x - u.x, y - u.y);
-        if (dist <= r + 0.35 && hasLineOfSight(level, u.x, u.y, x, y)) {
+        if (hexDistance(u.x, u.y, x, y) <= r && hasLineOfSight(level, u.x, u.y, x, y)) {
           visible.add(`${x},${y}`);
         }
       }
@@ -59,4 +43,43 @@ export function isEnemyVisible(unit, viewerTeam, visibleSet) {
   if (unit.team === viewerTeam) return true;
   if (!visibleSet) return true;
   return visibleSet.has(`${unit.x},${unit.y}`);
+}
+
+// Compute directional cover hit penalty when shooting over Vehicles, Barriers, or High Cover
+// Firing over intermediate vehicles/barriers OR into a fortified tile reduces Hit %!
+export function computeCoverPenalty(level, ax, ay, dx, dy) {
+  const dist = hexDistance(ax, ay, dx, dy);
+  if (dist <= 1) {
+    // Point-blank melee/close-quarters shots bypass intervening cover!
+    return { penalty: 0, label: 'Point-Blank', source: null };
+  }
+
+  const line = getHexLine(ax, ay, dx, dy);
+  let bestPenalty = 0;
+  let bestLabel = null;
+  let bestSource = null;
+
+  // Check intermediate hexes along the line of fire (excluding attacker and defender tiles)
+  for (let i = 1; i < line.length - 1; i++) {
+    const p = line[i];
+    const tId = level.grid[p.y]?.[p.x];
+    const t = tId ? TERRAINS[tId] : null;
+    if (t && t.coverPenalty > bestPenalty) {
+      bestPenalty = t.coverPenalty;
+      bestSource = t.id;
+      bestLabel = t.id === 'vehicle'
+        ? `Vehicle -${t.coverPenalty}%`
+        : t.id === 'ruin'
+        ? `Barrier -${t.coverPenalty}%`
+        : t.id === 'forest'
+        ? `Cover -${t.coverPenalty}%`
+        : `${t.name} -${t.coverPenalty}%`;
+    }
+  }
+
+  return {
+    penalty: bestPenalty,
+    label: bestLabel || 'Clear Line',
+    source: bestSource,
+  };
 }

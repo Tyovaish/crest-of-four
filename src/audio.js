@@ -88,6 +88,13 @@ class SoundEngine {
     this.tone(1320, 0.18, 'sine', 0.05, 990, 0.18);
   }
 
+  // Mechanical magazine eject + lock reload SFX
+  reload() {
+    this.tone(320, 0.05, 'square', 0.05, 190, 0);
+    this.noise(0.04, 0.05, 0.07, 2100);
+    this.tone(540, 0.06, 'square', 0.055, 720, 0.14);
+  }
+
   hit(weapon = 'sword', isCrit = false) {
     if (weapon === 'tome' || weapon === 'staff') {
       // Psionic blast
