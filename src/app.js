@@ -621,42 +621,66 @@ function triggerTurnBanner() {
 
 // ========== INPUT HANDLING ==========
 function bindCanvasEvents(canvas) {
-  let activePointerId = null;
+  const pointers = new Map(); // pointerId -> { x, y }
   let startX = 0;
   let startY = 0;
-  let lastX = 0;
-  let lastY = 0;
   let isDragging = false;
+  let hadPinch = false;
+  let lastPinchDist = 0;
   const DRAG_THRESHOLD = 8;
 
   canvas.addEventListener('pointerdown', (e) => {
     if (app.screen !== 'battle' || e.button === 2) return;
-    activePointerId = e.pointerId;
-    startX = lastX = e.clientX;
-    startY = lastY = e.clientY;
-    isDragging = false;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (pointers.size === 1) {
+      startX = e.clientX;
+      startY = e.clientY;
+      isDragging = false;
+      hadPinch = false;
+    } else if (pointers.size === 2) {
+      hadPinch = true;
+      isDragging = true;
+      const [p1, p2] = [...pointers.values()];
+      lastPinchDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      try { canvas.setPointerCapture(e.pointerId); } catch {}
+    }
   });
 
   canvas.addEventListener('pointermove', (e) => {
     if (app.screen !== 'battle') return;
 
-    // Handle active drag-to-pan (touch or mouse)
-    if (activePointerId === e.pointerId) {
-      const dx = e.clientX - lastX;
-      const dy = e.clientY - lastY;
-      const movedTotal = Math.hypot(e.clientX - startX, e.clientY - startY);
-      if (!isDragging && movedTotal > DRAG_THRESHOLD && app.renderer.canPan()) {
-        isDragging = true;
-        try { canvas.setPointerCapture(e.pointerId); } catch {}
-      }
-      if (isDragging) {
-        app.renderer.panBy(dx, dy);
-        lastX = e.clientX;
-        lastY = e.clientY;
+    if (pointers.has(e.pointerId)) {
+      const prev = pointers.get(e.pointerId);
+      const dx = e.clientX - prev.x;
+      const dy = e.clientY - prev.y;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      // 2-finger pinch-to-zoom
+      if (pointers.size === 2) {
+        const [p1, p2] = [...pointers.values()];
+        const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+        const midX = (p1.x + p2.x) / 2;
+        const midY = (p1.y + p2.y) / 2;
+        if (lastPinchDist > 8 && dist > 8) {
+          app.renderer.zoomBy(dist / lastPinchDist, midX, midY);
+        }
+        lastPinchDist = dist;
         return;
       }
-      lastX = e.clientX;
-      lastY = e.clientY;
+
+      // 1-finger drag-to-pan
+      if (pointers.size === 1 && !hadPinch) {
+        const movedTotal = Math.hypot(e.clientX - startX, e.clientY - startY);
+        if (!isDragging && movedTotal > DRAG_THRESHOLD && app.renderer.canPan()) {
+          isDragging = true;
+          try { canvas.setPointerCapture(e.pointerId); } catch {}
+        }
+        if (isDragging) {
+          app.renderer.panBy(dx, dy);
+          return;
+        }
+      }
     }
 
     if (e.pointerType === 'touch') return;
@@ -684,13 +708,24 @@ function bindCanvasEvents(canvas) {
   });
 
   const finishPointer = (e, cancelled = false) => {
-    if (activePointerId !== e.pointerId) return;
+    if (!pointers.has(e.pointerId)) return;
+    const wasMulti = pointers.size > 1 || hadPinch;
     const wasDrag = isDragging;
-    activePointerId = null;
-    isDragging = false;
+    pointers.delete(e.pointerId);
     try { canvas.releasePointerCapture(e.pointerId); } catch {}
 
-    if (cancelled || wasDrag || app.screen !== 'battle') return;
+    if (pointers.size === 0) {
+      isDragging = false;
+      hadPinch = false;
+      lastPinchDist = 0;
+    } else if (pointers.size === 1) {
+      const [rem] = [...pointers.values()];
+      startX = rem.x;
+      startY = rem.y;
+      lastPinchDist = 0;
+    }
+
+    if (cancelled || wasDrag || wasMulti || app.screen !== 'battle') return;
     if (app.phase === 'animating' || app.phase === 'gameover') return;
     if (app.mode === 'ai' && app.currentTeam === 'red') return;
     const tile = app.renderer.screenToTile(e.clientX, e.clientY);
@@ -703,10 +738,16 @@ function bindCanvasEvents(canvas) {
   canvas.addEventListener('pointerup', (e) => finishPointer(e, false));
   canvas.addEventListener('pointercancel', (e) => finishPointer(e, true));
 
+  // Mouse wheel / trackpad pinch zooms smoothly (scrolling back/down zooms out to full map)
   canvas.addEventListener('wheel', (e) => {
-    if (app.screen !== 'battle' || !app.renderer.canPan()) return;
+    if (app.screen !== 'battle') return;
     e.preventDefault();
-    app.renderer.panBy(-e.deltaX, -e.deltaY);
+    if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY) * 1.2 && app.renderer.canPan()) {
+      app.renderer.panBy(-e.deltaX, 0);
+      return;
+    }
+    const factor = Math.exp(-e.deltaY * 0.0022);
+    app.renderer.zoomBy(factor, e.clientX, e.clientY);
   }, { passive: false });
 
   canvas.addEventListener('contextmenu', (e) => {

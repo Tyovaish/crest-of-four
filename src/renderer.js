@@ -8,6 +8,11 @@ export class TacticalRenderer {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.tileSize = 64;
+    this.baseTileSize = 64;
+    this.fitTileSize = 36;
+    this.zoom = 1;
+    this.minZoom = 0.4;
+    this.maxZoom = 1.6;
     this.offsetX = 0;
     this.offsetY = 0;
     this.width = 640;
@@ -60,12 +65,18 @@ export class TacticalRenderer {
     const tsW = (w - pad * 2) / GRID_COLS;
     const tsH = (h - pad * 2) / GRID_ROWS;
 
+    this.fitTileSize = Math.max(20, Math.min(tsW, tsH));
     if (isPortraitOrNarrow) {
       // Fill screen height cleanly (up to 92px tiles) so players pan horizontally across the 10 columns
-      this.tileSize = Math.max(58, Math.min(92, tsH));
+      this.baseTileSize = Math.max(58, Math.min(92, tsH));
     } else {
-      this.tileSize = Math.max(20, Math.min(tsW, tsH));
+      this.baseTileSize = this.fitTileSize;
     }
+
+    this.minZoom = Math.min(1, this.fitTileSize / this.baseTileSize);
+    this.maxZoom = isPortraitOrNarrow ? 1.5 : 2.0;
+    this.zoom = Math.max(this.minZoom, Math.min(this.maxZoom, this.zoom));
+    this.tileSize = this.baseTileSize * this.zoom;
 
     this._pad = pad;
     if (hadLayout) {
@@ -77,6 +88,33 @@ export class TacticalRenderer {
       this._hasLayout = true;
     }
     this.clampCamera();
+  }
+
+  setZoom(nextZoom, clientX = null, clientY = null) {
+    const clamped = Math.max(this.minZoom, Math.min(this.maxZoom, nextZoom));
+    if (Math.abs(clamped - this.zoom) < 0.0005) return;
+
+    const rect = this.canvas.getBoundingClientRect();
+    let pivotX = this.width / 2;
+    let pivotY = this.height / 2;
+    if (clientX !== null && clientY !== null && rect.width > 0 && rect.height > 0) {
+      pivotX = (clientX - rect.left) * (this.width / rect.width);
+      pivotY = (clientY - rect.top) * (this.height / rect.height);
+    }
+
+    const tileX = (pivotX - this.offsetX) / this.tileSize;
+    const tileY = (pivotY - this.offsetY) / this.tileSize;
+
+    this.zoom = clamped;
+    this.tileSize = this.baseTileSize * this.zoom;
+
+    this.offsetX = pivotX - tileX * this.tileSize;
+    this.offsetY = pivotY - tileY * this.tileSize;
+    this.clampCamera();
+  }
+
+  zoomBy(factor, clientX = null, clientY = null) {
+    this.setZoom(this.zoom * factor, clientX, clientY);
   }
 
   canPan() {
