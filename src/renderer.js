@@ -36,6 +36,11 @@ export class TacticalRenderer {
     const rect = parent.getBoundingClientRect();
     if (rect.width < 10 || rect.height < 10) return;
 
+    const prevTileSize = this.tileSize;
+    const prevCenterTileX = prevTileSize > 0 ? (this.width / 2 - this.offsetX) / prevTileSize : GRID_COLS / 2;
+    const prevCenterTileY = prevTileSize > 0 ? (this.height / 2 - this.offsetY) / prevTileSize : GRID_ROWS / 2;
+    const hadLayout = this._hasLayout;
+
     const w = rect.width;
     const h = rect.height;
     this.dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -49,13 +54,69 @@ export class TacticalRenderer {
     this.width = w;
     this.height = h;
 
-    // Edge-to-edge padding on mobile so the 10x8 grid is as large and tappable as possible
-    const pad = w < 640 ? 4 : Math.min(18, Math.floor(Math.min(w, h) * 0.03));
+    // On portrait/narrow screens, size tiles to fill the vertical height generously so the map is large & scrollable
+    const isPortraitOrNarrow = w < 640 || h > w * 1.05;
+    const pad = isPortraitOrNarrow ? 4 : Math.min(18, Math.floor(Math.min(w, h) * 0.03));
     const tsW = (w - pad * 2) / GRID_COLS;
     const tsH = (h - pad * 2) / GRID_ROWS;
-    this.tileSize = Math.max(20, Math.min(tsW, tsH));
-    this.offsetX = (w - this.tileSize * GRID_COLS) / 2;
-    this.offsetY = (h - this.tileSize * GRID_ROWS) / 2;
+
+    if (isPortraitOrNarrow) {
+      // Fill screen height cleanly (up to 92px tiles) so players pan horizontally across the 10 columns
+      this.tileSize = Math.max(58, Math.min(92, tsH));
+    } else {
+      this.tileSize = Math.max(20, Math.min(tsW, tsH));
+    }
+
+    this._pad = pad;
+    if (hadLayout) {
+      this.offsetX = w / 2 - prevCenterTileX * this.tileSize;
+      this.offsetY = h / 2 - prevCenterTileY * this.tileSize;
+    } else {
+      this.offsetX = (w - this.tileSize * GRID_COLS) / 2;
+      this.offsetY = (h - this.tileSize * GRID_ROWS) / 2;
+      this._hasLayout = true;
+    }
+    this.clampCamera();
+  }
+
+  canPan() {
+    const bw = this.tileSize * GRID_COLS;
+    const bh = this.tileSize * GRID_ROWS;
+    return bw > this.width + 1 || bh > this.height + 1;
+  }
+
+  clampCamera() {
+    const pad = this._pad ?? 4;
+    const bw = this.tileSize * GRID_COLS;
+    const bh = this.tileSize * GRID_ROWS;
+
+    if (bw <= this.width - pad * 2) {
+      this.offsetX = (this.width - bw) / 2;
+    } else {
+      const minX = this.width - bw - pad;
+      const maxX = pad;
+      this.offsetX = Math.max(minX, Math.min(maxX, this.offsetX));
+    }
+
+    if (bh <= this.height - pad * 2) {
+      this.offsetY = (this.height - bh) / 2;
+    } else {
+      const minY = this.height - bh - pad;
+      const maxY = pad;
+      this.offsetY = Math.max(minY, Math.min(maxY, this.offsetY));
+    }
+  }
+
+  panBy(dx, dy) {
+    this.offsetX += dx;
+    this.offsetY += dy;
+    this.clampCamera();
+  }
+
+  centerOnTile(tx, ty) {
+    this.offsetX = this.width / 2 - (tx + 0.5) * this.tileSize;
+    this.offsetY = this.height / 2 - (ty + 0.5) * this.tileSize;
+    this.clampCamera();
   }
 
   screenToTile(clientX, clientY) {
@@ -350,6 +411,25 @@ export class TacticalRenderer {
     // 12. Subtle biome sunlit wash
     ctx.fillStyle = biome.ambient;
     ctx.fillRect(this.offsetX, this.offsetY, bw, bh);
+
+    // 13. Subtle scroll indicator bar when map overflows viewport (mobile pan cue)
+    const pad = this._pad ?? 4;
+    if (bw > this.width - pad * 2 + 1) {
+      const trackW = this.width - 24;
+      const trackX = 12;
+      const trackY = this.height - 7;
+      const thumbW = Math.max(36, trackW * (this.width / bw));
+      const maxScroll = bw + pad * 2 - this.width;
+      const scrollRatio = Math.max(0, Math.min(1, (pad - this.offsetX) / Math.max(1, maxScroll)));
+      ctx.fillStyle = 'rgba(20, 14, 10, 0.42)';
+      ctx.beginPath();
+      ctx.roundRect(trackX, trackY, trackW, 4, 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(232, 198, 112, 0.85)';
+      ctx.beginPath();
+      ctx.roundRect(trackX + (trackW - thumbW) * scrollRatio, trackY, thumbW, 4, 2);
+      ctx.fill();
+    }
 
     ctx.restore();
   }
@@ -670,7 +750,7 @@ export class TacticalRenderer {
     ctx.restore();
   }
 
-  drawUnit(unit, currentTeam, isSelected) {
+  drawUnit(unit, currentTeam, isSelected, previewHp = null) {
     const ctx = this.ctx;
     const ts = this.tileSize;
     const cls = HERO_CLASSES[unit.classId];

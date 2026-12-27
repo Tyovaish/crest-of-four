@@ -487,7 +487,18 @@ function startNewBattle(resetLevels = true) {
   updateHud();
   updateDangerZone();
   showScreen('battle');
+  requestAnimationFrame(() => {
+    centerCameraOnTeam(app.currentTeam);
+  });
   triggerTurnBanner();
+}
+
+function centerCameraOnTeam(team) {
+  const alive = app.units.filter((u) => u.alive && u.team === team);
+  if (!alive.length) return;
+  const avgX = alive.reduce((s, u) => s + u.x, 0) / alive.length;
+  const avgY = alive.reduce((s, u) => s + u.y, 0) / alive.length;
+  app.renderer.centerOnTile(avgX, avgY);
 }
 
 function openInspector(terrainOnly = false) {
@@ -610,8 +621,45 @@ function triggerTurnBanner() {
 
 // ========== INPUT HANDLING ==========
 function bindCanvasEvents(canvas) {
+  let activePointerId = null;
+  let startX = 0;
+  let startY = 0;
+  let lastX = 0;
+  let lastY = 0;
+  let isDragging = false;
+  const DRAG_THRESHOLD = 8;
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (app.screen !== 'battle' || e.button === 2) return;
+    activePointerId = e.pointerId;
+    startX = lastX = e.clientX;
+    startY = lastY = e.clientY;
+    isDragging = false;
+  });
+
   canvas.addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'touch' || app.screen !== 'battle') return;
+    if (app.screen !== 'battle') return;
+
+    // Handle active drag-to-pan (touch or mouse)
+    if (activePointerId === e.pointerId) {
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      const movedTotal = Math.hypot(e.clientX - startX, e.clientY - startY);
+      if (!isDragging && movedTotal > DRAG_THRESHOLD && app.renderer.canPan()) {
+        isDragging = true;
+        try { canvas.setPointerCapture(e.pointerId); } catch {}
+      }
+      if (isDragging) {
+        app.renderer.panBy(dx, dy);
+        lastX = e.clientX;
+        lastY = e.clientY;
+        return;
+      }
+      lastX = e.clientX;
+      lastY = e.clientY;
+    }
+
+    if (e.pointerType === 'touch') return;
     const tile = app.renderer.screenToTile(e.clientX, e.clientY);
     if (!tile) {
       app.hoverTile = null;
@@ -635,8 +683,14 @@ function bindCanvasEvents(canvas) {
     }
   });
 
-  canvas.addEventListener('pointerdown', (e) => {
-    if (app.screen !== 'battle' || e.button === 2) return;
+  const finishPointer = (e, cancelled = false) => {
+    if (activePointerId !== e.pointerId) return;
+    const wasDrag = isDragging;
+    activePointerId = null;
+    isDragging = false;
+    try { canvas.releasePointerCapture(e.pointerId); } catch {}
+
+    if (cancelled || wasDrag || app.screen !== 'battle') return;
     if (app.phase === 'animating' || app.phase === 'gameover') return;
     if (app.mode === 'ai' && app.currentTeam === 'red') return;
     const tile = app.renderer.screenToTile(e.clientX, e.clientY);
@@ -644,7 +698,16 @@ function bindCanvasEvents(canvas) {
     app.hoverTile = tile;
     updateTerrainInspector(tile.x, tile.y);
     handleTileClick(tile.x, tile.y);
-  });
+  };
+
+  canvas.addEventListener('pointerup', (e) => finishPointer(e, false));
+  canvas.addEventListener('pointercancel', (e) => finishPointer(e, true));
+
+  canvas.addEventListener('wheel', (e) => {
+    if (app.screen !== 'battle' || !app.renderer.canPan()) return;
+    e.preventDefault();
+    app.renderer.panBy(-e.deltaX, -e.deltaY);
+  }, { passive: false });
 
   canvas.addEventListener('contextmenu', (e) => {
     e.preventDefault();
@@ -1115,8 +1178,10 @@ function endCurrentTurn() {
     openCodeModal('share', 'Turn complete! Send this link or code to your opponent.');
   } else if (app.mode === 'ai' && app.currentTeam === 'red') {
     triggerTurnBanner();
+    centerCameraOnTeam('red');
     setTimeout(() => runAiTurn(), 650);
   } else {
+    centerCameraOnTeam(app.currentTeam);
     triggerTurnBanner();
   }
 }
@@ -1128,6 +1193,7 @@ async function runAiTurn() {
   for (const unit of aiUnits) {
     if (!unit.alive || app.phase === 'gameover') continue;
     app.selectedUnit = unit;
+    app.renderer.centerOnTile(unit.x, unit.y);
     updateUnitInspector(unit);
     await sleep(260);
 
