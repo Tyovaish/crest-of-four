@@ -78,9 +78,12 @@ function init() {
   const canvas = $('battle-canvas');
   app.renderer = new TacticalRenderer(canvas);
 
-  window.addEventListener('resize', () => {
-    app.renderer.resize();
-  });
+  const handleResize = () => app.renderer.resize();
+  window.addEventListener('resize', handleResize);
+  window.addEventListener('orientationchange', () => setTimeout(handleResize, 120));
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', handleResize);
+  }
 
   bindUiEvents();
   bindCanvasEvents(canvas);
@@ -115,7 +118,10 @@ function showScreen(name) {
   document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
   $(`screen-${name}`).classList.add('active');
   if (name === 'battle') {
-    requestAnimationFrame(() => app.renderer.resize());
+    requestAnimationFrame(() => {
+      app.renderer.resize();
+      requestAnimationFrame(() => app.renderer.resize());
+    });
   }
 }
 
@@ -474,15 +480,16 @@ function startNewBattle(resetLevels = true) {
   triggerTurnBanner();
 }
 
-function openInspector(terrainOnly = false) {
+function openInspector(terrainOnly = false, tileY = 0) {
   const panel = $('inspector-panel');
   panel.classList.add('is-open');
   panel.classList.toggle('is-terrain-only', terrainOnly);
+  panel.classList.toggle('is-top', tileY >= 4);
 }
 
 function closeInspector() {
   const panel = $('inspector-panel');
-  panel.classList.remove('is-open', 'is-terrain-only');
+  panel.classList.remove('is-open', 'is-terrain-only', 'is-top');
 }
 
 function updateHud() {
@@ -663,12 +670,12 @@ async function handleTileClick(x, y) {
     } else if (clickedUnit) {
       sfx.hover();
       updateUnitInspector(clickedUnit);
-      openInspector(false);
+      openInspector(false, clickedUnit.y);
     } else {
       sfx.hover();
       updateUnitInspector(null);
       updateTerrainInspector(x, y);
-      openInspector(true);
+      openInspector(true, y);
     }
     return;
   }
@@ -765,7 +772,7 @@ function selectUnit(unit) {
   app.previewPath = null;
   $('unit-action-menu').classList.add('hidden');
   updateUnitInspector(unit);
-  openInspector(false);
+  openInspector(false, unit.y);
 }
 
 function deselectUnit() {

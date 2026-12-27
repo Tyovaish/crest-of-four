@@ -24,33 +24,51 @@ export class TacticalRenderer {
     this.unitVisualOffsets = new Map(); // unit.id -> { x, y, flash, scale }
 
     this.resize();
+    if (typeof ResizeObserver !== 'undefined' && this.canvas.parentElement) {
+      this._ro = new ResizeObserver(() => this.resize());
+      this._ro.observe(this.canvas.parentElement);
+    }
   }
 
   resize() {
     const parent = this.canvas.parentElement;
     if (!parent) return;
     const rect = parent.getBoundingClientRect();
-    const w = Math.max(280, Math.floor(rect.width));
-    const h = Math.max(240, Math.floor(rect.height));
+    if (rect.width < 10 || rect.height < 10) return;
+
+    const w = rect.width;
+    const h = rect.height;
     this.dpr = Math.min(2, window.devicePixelRatio || 1);
-    this.canvas.width = Math.floor(w * this.dpr);
-    this.canvas.height = Math.floor(h * this.dpr);
+    const backingW = Math.max(1, Math.round(w * this.dpr));
+    const backingH = Math.max(1, Math.round(h * this.dpr));
+
+    if (this.canvas.width !== backingW || this.canvas.height !== backingH) {
+      this.canvas.width = backingW;
+      this.canvas.height = backingH;
+    }
     this.width = w;
     this.height = h;
 
-    // Fit entire 10x8 board comfortably; use tighter padding on phones for larger tap targets
-    const pad = w < 560 ? 6 : Math.min(18, Math.floor(Math.min(w, h) * 0.03));
+    // Edge-to-edge padding on mobile so the 10x8 grid is as large and tappable as possible
+    const pad = w < 640 ? 4 : Math.min(18, Math.floor(Math.min(w, h) * 0.03));
     const tsW = (w - pad * 2) / GRID_COLS;
     const tsH = (h - pad * 2) / GRID_ROWS;
-    this.tileSize = Math.floor(Math.max(28, Math.min(tsW, tsH)));
-    this.offsetX = Math.floor((w - this.tileSize * GRID_COLS) / 2);
-    this.offsetY = Math.floor((h - this.tileSize * GRID_ROWS) / 2);
+    this.tileSize = Math.max(20, Math.min(tsW, tsH));
+    this.offsetX = (w - this.tileSize * GRID_COLS) / 2;
+    this.offsetY = (h - this.tileSize * GRID_ROWS) / 2;
   }
 
   screenToTile(clientX, clientY) {
+    // Re-sync if container layout changed since last resize (mobile address bar / rotation / sheet)
     const rect = this.canvas.getBoundingClientRect();
-    const px = clientX - rect.left - this.offsetX;
-    const py = clientY - rect.top - this.offsetY;
+    if (rect.width < 10 || rect.height < 10) return null;
+    if (Math.abs(rect.width - this.width) > 1 || Math.abs(rect.height - this.height) > 1) {
+      this.resize();
+    }
+    const scaleX = this.width / rect.width;
+    const scaleY = this.height / rect.height;
+    const px = (clientX - rect.left) * scaleX - this.offsetX;
+    const py = (clientY - rect.top) * scaleY - this.offsetY;
     const x = Math.floor(px / this.tileSize);
     const y = Math.floor(py / this.tileSize);
     if (x < 0 || x >= GRID_COLS || y < 0 || y >= GRID_ROWS) return null;
@@ -155,7 +173,9 @@ export class TacticalRenderer {
   render(state) {
     const ctx = this.ctx;
     ctx.save();
-    ctx.scale(this.dpr, this.dpr);
+    const sxRatio = this.canvas.width / this.width;
+    const syRatio = this.canvas.height / this.height;
+    ctx.setTransform(sxRatio, 0, 0, syRatio, 0, 0);
 
     // Clear with warm cartography table margin
     ctx.fillStyle = '#2d241b';
@@ -176,20 +196,21 @@ export class TacticalRenderer {
     const ts = this.tileSize;
     const bw = ts * GRID_COLS;
     const bh = ts * GRID_ROWS;
+    const framePad = this.width < 640 ? 3 : 6;
 
     // Carved wooden & brass map frame shadow
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.45)';
-    ctx.shadowBlur = 22;
-    ctx.shadowOffsetY = 8;
+    ctx.shadowBlur = 18;
+    ctx.shadowOffsetY = 6;
     ctx.fillStyle = '#4a3826';
-    ctx.fillRect(this.offsetX - 6, this.offsetY - 6, bw + 12, bh + 12);
+    ctx.fillRect(this.offsetX - framePad, this.offsetY - framePad, bw + framePad * 2, bh + framePad * 2);
     ctx.restore();
 
     // Brass inlaid border
     ctx.strokeStyle = '#b08a3e';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(this.offsetX - 5, this.offsetY - 5, bw + 10, bh + 10);
+    ctx.lineWidth = this.width < 640 ? 1.5 : 2;
+    ctx.strokeRect(this.offsetX - (framePad - 1), this.offsetY - (framePad - 1), bw + (framePad - 1) * 2, bh + (framePad - 1) * 2);
 
     // 1. Draw Terrain Tiles
     const biome = state.level.biome;

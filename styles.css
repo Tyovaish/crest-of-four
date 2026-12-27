@@ -536,6 +536,9 @@ html, body {
   width: 100%;
   height: 100%;
   cursor: pointer;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 /* Action Menu */
@@ -856,7 +859,7 @@ html, body {
   }
   .battle-hud-top {
     order: 1;
-    padding: max(6px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left));
+    padding: max(4px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 4px max(10px, env(safe-area-inset-left));
   }
   .battle-stage {
     order: 2;
@@ -866,95 +869,185 @@ html, body {
     order: 3;
     width: 100%;
     border-bottom: none;
-    border-top: 2px solid var(--brass);
-    padding: 8px max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+    border-top: 1.5px solid var(--brass);
+    padding: 5px max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-    gap: 6px;
+    gap: 5px;
   }
   .battle-thumb-bar .btn {
-    min-height: 44px;
-    padding: 6px 8px;
-    font-size: 0.8rem;
+    min-height: 40px;
+    padding: 5px 6px;
+    font-size: 0.78rem;
   }
   .canvas-wrap {
     flex: 1;
     min-height: 0;
   }
 
-  /* On-demand floating inspector drawer (hidden until user taps a unit or tile) */
+  /* Ultra-compact on-demand overlay pill/card (hidden until user taps a unit or tile) */
   .inspector-panel {
     display: none;
     position: absolute;
-    left: 8px;
-    right: 8px;
-    bottom: 8px;
+    left: 6px;
+    right: 6px;
+    bottom: 6px;
     width: auto;
-    max-height: 230px;
+    max-height: none;
     z-index: 11;
-    background: rgba(42, 33, 24, 0.94);
+    background: rgba(247, 240, 224, 0.94);
     border: 1.5px solid var(--brass);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-card);
-    padding: 8px;
+    border-radius: 9px;
+    box-shadow: 0 6px 20px rgba(18, 12, 6, 0.42);
+    padding: 6px 9px;
     overflow: visible;
-    backdrop-filter: blur(6px);
+    backdrop-filter: blur(8px);
+    color: var(--ink);
+  }
+  .inspector-panel.is-top {
+    top: 6px;
+    bottom: auto;
   }
   .inspector-panel.is-open {
     display: block;
   }
   .inspector-scroll {
-    flex-direction: row;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scroll-snap-type: x mandatory;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    gap: 8px;
+    flex-direction: column;
+    overflow: visible;
+    gap: 3px;
   }
-  .inspector-scroll::-webkit-scrollbar { display: none; }
-  .inspector-panel.is-terrain-only #unit-card,
-  .inspector-panel.is-terrain-only .compact-card {
+  .inspector-panel .compact-card {
     display: none;
   }
-  .inspector-panel.is-terrain-only .terrain-card {
+  .inspector-panel.is-terrain-only #unit-card {
+    display: none;
+  }
+  .parchment-card {
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
     min-width: 0;
     width: 100%;
-    padding-right: 16px;
+    padding: 0;
+    overflow: visible;
   }
+
+  /* Compact Unit Header + Inline HP */
+  .unit-card-head {
+    margin-bottom: 3px;
+    padding-right: 28px;
+    align-items: center;
+  }
+  .unit-card-head > div {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .unit-card-name { font-size: 0.9rem; line-height: 1.1; }
+  .unit-card-class { font-size: 0.7rem; }
+  .team-badge { font-size: 0.6rem; padding: 1px 5px; }
+
+  .hp-bar-wrap {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-bottom: 4px;
+  }
+  .hp-bar-labels {
+    margin-bottom: 0;
+    font-size: 0.68rem;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .hp-track {
+    flex: 1;
+    height: 6px;
+  }
+
+  /* Single crisp 6-column stat strip */
+  .stat-grid {
+    grid-template-columns: repeat(6, 1fr);
+    gap: 3px;
+    margin-bottom: 4px;
+  }
+  .stat-grid > div {
+    flex-direction: column;
+    align-items: center;
+    padding: 2px 2px;
+    font-size: 0.68rem;
+    line-height: 1.15;
+    border-radius: 4px;
+  }
+  .stat-grid span { font-size: 0.56rem; letter-spacing: 0.02em; }
+
+  .unit-trait-box {
+    padding-top: 3px;
+    gap: 6px;
+    border-top: 1px solid rgba(198, 176, 138, 0.7);
+  }
+  .unit-trait-box .weapon-chip {
+    padding: 1px 5px;
+    font-size: 0.64rem;
+    flex-shrink: 0;
+  }
+  .unit-trait-box > div {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .trait-name { font-size: 0.68rem; flex-shrink: 0; }
+  .trait-desc { font-size: 0.66rem; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Slim 1-line terrain footer */
+  .terrain-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 3px;
+    border-top: 1px solid rgba(198, 176, 138, 0.6);
+  }
+  .inspector-panel.is-terrain-only .terrain-card {
+    border-top: none;
+    padding-top: 0;
+    padding-right: 28px;
+  }
+  .terrain-head {
+    margin-bottom: 0;
+    gap: 6px;
+    font-size: 0.76rem;
+    flex-shrink: 0;
+  }
+  .terrain-head .tag-mono { font-size: 0.66rem; opacity: 0.75; }
+  .terrain-stats {
+    gap: 7px;
+    font-size: 0.68rem;
+    justify-content: flex-end;
+  }
+
   .inspector-close-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     position: absolute;
     right: 6px;
-    top: -16px;
+    top: 5px;
     z-index: 2;
-    width: 30px;
-    height: 30px;
+    width: 24px;
+    height: 24px;
     border-radius: 50%;
-    border: 1.5px solid var(--brass);
-    background: #231c15;
+    border: 1px solid var(--brass);
+    background: #2b2118;
     color: #f8eed8;
-    font-size: 1.15rem;
+    font-size: 1rem;
     line-height: 1;
-    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
     cursor: pointer;
-  }
-  .parchment-card {
-    min-width: min(286px, 78vw);
-    flex: 0 0 auto;
-    scroll-snap-align: start;
-    padding: 10px 12px;
-    overflow-y: hidden;
-  }
-  .unit-card-head { margin-bottom: 5px; }
-  .hp-bar-wrap { margin-bottom: 7px; }
-  .stat-grid { gap: 4px; margin-bottom: 7px; }
-  .stat-grid > div { padding: 4px 6px; font-size: 0.74rem; }
-  .unit-trait-box { padding-top: 6px; }
-  .terrain-card, .compact-card {
-    min-width: min(210px, 60vw);
   }
   .squad-slots { grid-template-columns: repeat(2, 1fr); gap: 8px; }
 }
@@ -1068,14 +1161,25 @@ html, body {
     flex-direction: column;
     overflow-x: hidden;
     overflow-y: auto;
-    border-top: none;
+    background: #3a2f24;
+    border: none;
     border-radius: 0;
     border-left: 2px solid var(--brass-dark);
+    box-shadow: none;
     padding: 8px max(8px, env(safe-area-inset-right)) 8px 8px;
   }
+  .inspector-panel .compact-card,
+  .inspector-panel.is-terrain-only #unit-card { display: block; }
   .inspector-close-btn { display: none; }
-  .inspector-scroll { flex-direction: column; overflow: visible; }
-  .parchment-card { min-width: 0; flex: 0 0 auto; padding: 8px 10px; }
+  .inspector-scroll { flex-direction: column; overflow: visible; gap: 8px; }
+  .parchment-card {
+    background: linear-gradient(180deg, #faf4e7 0%, #ede2ca 100%);
+    border: 1px solid var(--parchment-border);
+    border-radius: var(--radius-md);
+    min-width: 0;
+    flex: 0 0 auto;
+    padding: 8px 10px;
+  }
   .action-menu .btn { min-height: 36px; padding: 6px 10px; }
 }
 
