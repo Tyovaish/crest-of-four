@@ -1,4 +1,4 @@
-// Procedural tactical map generator with symmetry, landmarks, and reachability guarantees
+// Procedural tactical map generator with symmetry, landmarks, 3-soldier insertion zones, and reachability guarantees
 
 import {
   GRID_COLS,
@@ -62,61 +62,39 @@ export function generateLevel(seed, forcedBiomeId = null) {
   const mutator = pick(rng, MUTATORS);
   const name = `${pick(rng, LEVEL_ADJECTIVES)} ${pick(rng, LEVEL_NOUNS)}`;
   const symmetry = rng() < 0.6 ? 'rotational' : 'mirror';
-  const archetype = pick(rng, ['river', 'pass', 'bastion', 'grove']);
+  const archetype = pick(rng, ['trench', 'walls', 'plaza', 'compound']);
 
   const grid = createEmptyGrid();
+  const shrines = [{ x: 4, y: 3 }, { x: 5, y: 4 }];
 
-  // Center shrine objective (pick 1 tile centered at x=4 or 5, y=3 or 4)
-  const shrine = { x: rng() < 0.5 ? 4 : 5, y: rng() < 0.5 ? 3 : 4 };
-  // Also make its mirrored partner a fort or shrine? Actually keep a single clear center pair or single shrine!
-  // For exact fairness, place TWO shrines OR a single central shrine on road/courtyard.
-  // Let's place ONE central high-ground shrine plateau with symmetric approaches!
-  const shrinePos = { x: 4, y: 3 };
-  const shrineAlt = { x: 5, y: 4 };
-  // Wait: making both (4,3) & (5,4) fortified flagstones around a single center marker, OR
-  // picking a single capture point at (4,3) or (5,4) keeps objective crystal clear. Better:
-  // Two symmetric capture-bonus tiles? Actually single central Shrine at (4,3) or (5,4) — wait,
-  // with 10x8 grid, distance from spawn (0,3)/(1,4) to (4,3) is 4 vs from (9,4)/(8,3) is 5!
-  // Solution: Place two twin **Shrines**? No — even cleaner: **Capture Forts** + **Central Sacred Tiles (4,3) & (5,4)** both count as Shrine!
-  // Both teams have EXACT same distance (3 tiles) to their nearest Shrine tile!
-  const shrines = [shrinePos, shrineAlt];
-
-  if (archetype === 'river') {
-    // Winding river down the middle with 2–3 bridges
+  if (archetype === 'trench') {
     const bridgeRows = new Set([1, 6]);
     if (rng() < 0.7) bridgeRows.add(rng() < 0.5 ? 3 : 4);
     for (let y = 0; y < GRID_ROWS; y++) {
       const rx = y < 4 ? 4 : 5;
-      if (y === 3 || y === 4) {
-        grid[y][rx] = 'road';
-      } else if (bridgeRows.has(y)) {
-        grid[y][rx] = 'road';
-        if (rx === 4) grid[y][5] = 'road';
-        else grid[y][4] = 'road';
+      if (y === 3 || y === 4 || bridgeRows.has(y)) {
+        grid[y][4] = 'road';
+        grid[y][5] = 'road';
       } else {
         grid[y][rx] = 'water';
       }
     }
-    // Slight river meander
     if (rng() < 0.65) {
       setMirrored(grid, 4, 2, 'water', symmetry);
       setMirrored(grid, 3, 2, 'plain', symmetry);
     }
-    // Ensure a road crosses to both flanks
     grid[1][4] = 'road'; grid[1][5] = 'road';
     grid[6][4] = 'road'; grid[6][5] = 'road';
-  } else if (archetype === 'pass') {
-    // Mountain ridges forming top, mid, bottom tactical passes
+  } else if (archetype === 'walls') {
+    // Solid LoS-blocking concrete walls forming tactical ambush lanes
     const ridgeY = rng() < 0.5 ? 1 : 2;
     setMirrored(grid, 3, ridgeY, 'mountain', symmetry);
     setMirrored(grid, 4, ridgeY, 'mountain', symmetry);
-    if (rng() < 0.5) setMirrored(grid, 2, 0, 'mountain', symmetry);
-    // Flanking roads
+    setMirrored(grid, 2, 5, 'mountain', symmetry);
     setMirrored(grid, 3, 4, 'road', symmetry);
     setMirrored(grid, 2, 3, 'road', symmetry);
     setMirrored(grid, 4, 0, 'road', symmetry);
-  } else if (archetype === 'bastion') {
-    // Ruined fortress courtyard in the middle with defensive pillars & forts
+  } else if (archetype === 'plaza') {
     setMirrored(grid, 3, 2, 'ruin', symmetry);
     setMirrored(grid, 3, 5, 'ruin', symmetry);
     setMirrored(grid, 2, 3, 'fort', symmetry);
@@ -124,66 +102,56 @@ export function generateLevel(seed, forcedBiomeId = null) {
     setMirrored(grid, 3, 3, 'road', symmetry);
     setMirrored(grid, 4, 3, 'road', symmetry);
   } else {
-    // Grove valley with small ponds & highlands
     setMirrored(grid, 3, 1, 'water', symmetry);
     setMirrored(grid, 4, 6, 'hill', symmetry);
     setMirrored(grid, 2, 2, 'forest', symmetry);
     setMirrored(grid, 2, 5, 'forest', symmetry);
     setMirrored(grid, 3, 4, 'road', symmetry);
+    setMirrored(grid, 3, 3, 'mountain', symmetry);
   }
 
-  // Scatter natural cover: forests, hills, ruins (mirrored for fair play)
-  const forestCount = 5 + Math.floor(rng() * 5);
-  for (let i = 0; i < forestCount; i++) {
+  // Scatter tactical cover blocks, elevation platforms, and barricades
+  const coverCount = 5 + Math.floor(rng() * 5);
+  for (let i = 0; i < coverCount; i++) {
     const x = 1 + Math.floor(rng() * 4);
     const y = Math.floor(rng() * GRID_ROWS);
     if (grid[y][x] === 'plain') setMirrored(grid, x, y, 'forest', symmetry);
   }
 
-  const hillCount = 2 + Math.floor(rng() * 4);
-  for (let i = 0; i < hillCount; i++) {
+  const elevCount = 2 + Math.floor(rng() * 3);
+  for (let i = 0; i < elevCount; i++) {
     const x = 1 + Math.floor(rng() * 4);
     const y = Math.floor(rng() * GRID_ROWS);
     if (grid[y][x] === 'plain') setMirrored(grid, x, y, 'hill', symmetry);
   }
 
-  const ruinCount = 1 + Math.floor(rng() * 3);
-  for (let i = 0; i < ruinCount; i++) {
+  const barCount = 2 + Math.floor(rng() * 3);
+  for (let i = 0; i < barCount; i++) {
     const x = 2 + Math.floor(rng() * 3);
     const y = 1 + Math.floor(rng() * (GRID_ROWS - 2));
     if (grid[y][x] === 'plain') setMirrored(grid, x, y, 'ruin', symmetry);
   }
 
-  // Optional 1-2 extra mountains on edges for framing
-  if (rng() < 0.7) {
-    setMirrored(grid, 2, 0, 'mountain', symmetry);
-  }
-  if (rng() < 0.5 && archetype !== 'river') {
-    setMirrored(grid, 3, 6, 'mountain', symmetry);
-  }
+  // Extra solid sightline blockers for exciting Fog of War flanking
+  if (rng() < 0.85) setMirrored(grid, 2, 1, 'mountain', symmetry);
+  if (rng() < 0.65 && archetype !== 'trench') setMirrored(grid, 3, 6, 'mountain', symmetry);
 
-  // Symmetric tactical Forts (healing bastions on flanks)
+  // Symmetric Med-Bays
   setMirrored(grid, 2, 2 + Math.floor(rng() * 2), 'fort', symmetry);
-  if (rng() < 0.65) {
-    setMirrored(grid, 3, 6, 'fort', symmetry);
-  }
+  if (rng() < 0.55) setMirrored(grid, 3, 5, 'fort', symmetry);
 
-  // Stamp twin central Shrines so both sides have symmetric distance to the objective!
-  for (const s of shrines) {
-    grid[s.y][s.x] = 'shrine';
-  }
+  // Twin central Data Relay objectives
+  for (const s of shrines) grid[s.y][s.x] = 'shrine';
 
-  // Guaranteed clear spawn formations for strictly 4 heroes per side
+  // Guaranteed clear insertion points for strictly 3 soldiers per side
   const blueSpawns = [
-    { x: 1, y: 2 },
-    { x: 0, y: 3 },
-    { x: 1, y: 4 },
+    { x: 0, y: 2 },
+    { x: 1, y: 3 },
     { x: 0, y: 5 },
   ];
   const redSpawns = [
-    { x: 8, y: 5 },
-    { x: 9, y: 4 },
-    { x: 8, y: 3 },
+    { x: 9, y: 5 },
+    { x: 8, y: 4 },
     { x: 9, y: 2 },
   ];
 
@@ -191,23 +159,16 @@ export function generateLevel(seed, forcedBiomeId = null) {
     if (!TERRAINS[grid[sp.y][sp.x]].passable) {
       grid[sp.y][sp.x] = 'plain';
     }
-    // Keep immediate spawn tiles uncluttered
-    if (grid[sp.y][sp.x] === 'mountain' || grid[sp.y][sp.x] === 'water') {
-      grid[sp.y][sp.x] = 'plain';
-    }
   }
 
-  // Ensure spawns can reach each other and both shrines (BFS carve fallback if blocked)
-  const mustReach = [...redSpawns, ...shrines];
-  if (!isReachable(grid, [blueSpawns[0]], mustReach)) {
-    // Carve clean horizontal stone road bridges across y=3 and y=4
+  // Verify reachability across all spawns and relays
+  if (!isReachable(grid, [blueSpawns[0]], [...redSpawns, ...shrines])) {
     for (let x = 0; x < GRID_COLS; x++) {
       if (grid[3][x] !== 'shrine') grid[3][x] = 'road';
       if (grid[4][x] !== 'shrine') grid[4][x] = 'road';
     }
   }
 
-  // Decorative variation matrix (stable per tile for trees/stones/flowers)
   const decor = Array.from({ length: GRID_ROWS }, () =>
     Array.from({ length: GRID_COLS }, () => ({
       v: rng(),

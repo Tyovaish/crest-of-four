@@ -133,12 +133,15 @@ export function getThreatSet(unit, units, level) {
   return threats;
 }
 
-export function getTeamDangerZone(team, units, level) {
+export function getTeamDangerZone(team, units, level, visibleSet = null) {
   const danger = new Set();
   for (const u of units) {
     if (!u.alive || u.team !== team) continue;
+    if (visibleSet && !visibleSet.has(`${u.x},${u.y}`)) continue;
     const t = getThreatSet(u, units, level);
-    for (const k of t) danger.add(k);
+    for (const k of t) {
+      if (!visibleSet || visibleSet.has(k)) danger.add(k);
+    }
   }
   return danger;
 }

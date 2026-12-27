@@ -3,20 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Crest of Four — Tactical 4v4 Strategy</title>
-  <meta name="description" content="A browser-based multiplayer tactical RPG PWA inspired by classic Fire Emblem. Draft exactly 4 heroes and battle across randomized procedural maps." />
-  <meta name="theme-color" content="#2d241b" />
+  <title>Sector Three — Tactical 3v3 Strategy</title>
+  <meta name="description" content="A mobile-friendly XCOM-inspired multiplayer tactical strategy PWA with Fog of War, line of sight, strictly 3 soldiers per squad, and randomized drop zones." />
+  <meta name="theme-color" content="#0d141d" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Crest of Four" />
+  <meta name="apple-mobile-web-app-title" content="Sector Three" />
   <meta name="format-detection" content="telephone=no" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" href="./icons/favicon.png" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -25,22 +25,22 @@
     <div class="title-backdrop" aria-hidden="true"></div>
     <div class="title-vignette" aria-hidden="true"></div>
     <main class="title-content">
-      <img src="./icons/icon-192.png" alt="Crest of Four emblem" class="title-crest" width="96" height="96" />
-      <h1 class="title-heading">Crest of Four</h1>
-      <p class="title-subtitle">Draft exactly 4 heroes. Conquer every randomized battlefield.</p>
+      <img src="./icons/icon-192.png" alt="Sector Three emblem" class="title-crest" width="96" height="96" />
+      <h1 class="title-heading">Sector Three</h1>
+      <p class="title-subtitle">Deploy 3 soldiers. Scout the fog. Neutralize every contact.</p>
 
       <div class="mode-stack">
         <button id="btn-mode-local" class="btn btn-primary btn-lg" type="button">
           <span class="btn-title">Local 2P Versus</span>
-          <span class="btn-sub">Pass &amp; play duel &middot; 4 vs 4</span>
+          <span class="btn-sub">Pass &amp; play duel &middot; 3 vs 3 &middot; Fog of War</span>
         </button>
         <button id="btn-mode-ai" class="btn btn-secondary btn-lg" type="button">
-          <span class="btn-title">Solo vs Tactician AI</span>
-          <span class="btn-sub">Lead 4 heroes across random maps</span>
+          <span class="btn-title">Solo vs AI Command</span>
+          <span class="btn-sub">Lead 3 soldiers into hostile sectors</span>
         </button>
         <button id="btn-mode-code" class="btn btn-ghost-light btn-lg" type="button">
           <span class="btn-title">Online Turn Code</span>
-          <span class="btn-sub">Host or join a 2P link match</span>
+          <span class="btn-sub">Async 2P link match across devices</span>
         </button>
       </div>
 
@@ -52,199 +52,188 @@
     </main>
   </section>
 
-  <!-- ========== DRAFT SCREEN (STRICTLY 4 HEROES) ========== -->
-  <section id="screen-draft" class="screen screen-draft" aria-label="Squad draft screen">
+  <!-- ========== SQUAD LOADOUT SCREEN (STRICTLY 3 SOLDIERS) ========== -->
+  <section id="screen-draft" class="screen screen-draft" aria-label="Squad loadout screen">
     <header class="draft-header">
-      <button id="btn-draft-back" class="btn btn-sm btn-parchment" type="button">&larr; Title</button>
+      <button id="btn-draft-back" class="btn btn-sm btn-parchment" type="button">&larr; Base</button>
       <div class="draft-title-group">
-        <h2 id="draft-heading" class="draft-heading">Azure Crest &mdash; Draft 4 Heroes</h2>
-        <p id="draft-subheading" class="draft-sub">Strictly 4 heroes may march to war.</p>
+        <h2 id="draft-heading" class="draft-heading">Alpha Squad &mdash; Select 3 Soldiers</h2>
+        <p id="draft-subheading" class="draft-sub">Strictly 3 operatives may deploy into each sector.</p>
       </div>
       <div class="draft-count-badge">
-        <span id="draft-count">0</span> / 4
+        <span id="draft-count">0</span> / 3
       </div>
     </header>
 
     <div class="draft-body">
-      <!-- Map Preview Strip -->
       <div class="level-strip">
         <div class="level-strip-info">
-          <div class="level-label">Randomized Battlefield</div>
+          <div class="level-label">Drop Zone Coordinates</div>
           <div class="level-name-row">
-            <strong id="draft-map-name">Ashen Crossing</strong>
-            <span id="draft-map-biome" class="tag">Sunlit Meadow</span>
+            <strong id="draft-map-name">Iron Sector</strong>
+            <span id="draft-map-biome" class="tag">Urban Sector</span>
             <span id="draft-map-seed" class="tag tag-mono">#A4F92C</span>
           </div>
-          <div id="draft-map-mutator" class="level-mutator">Fair Skies &mdash; Classic tactical rules.</div>
+          <div id="draft-map-mutator" class="level-mutator">Clear Signal &mdash; Standard tactical engagement.</div>
         </div>
         <div class="level-strip-actions">
-          <button id="btn-reroll-map" class="btn btn-sm btn-brass" type="button">New Random Map</button>
-          <select id="select-biome" class="select-parchment" aria-label="Choose biome">
-            <option value="">Random Biome</option>
-            <option value="meadow">Sunlit Meadow</option>
-            <option value="amber">Amber Highlands</option>
-            <option value="moor">Misty Moor</option>
-            <option value="frost">Snowy Pass</option>
-            <option value="courtyard">Ruined Bastion</option>
+          <button id="btn-reroll-map" class="btn btn-sm btn-brass" type="button">New Drop Zone</button>
+          <select id="select-biome" class="select-parchment" aria-label="Choose sector biome">
+            <option value="">Random Sector</option>
+            <option value="urban">Urban Sector</option>
+            <option value="arid">Arid Outpost</option>
+            <option value="arctic">Arctic Lab</option>
+            <option value="overgrown">Lost Zone</option>
+            <option value="industrial">Depot Yard</option>
           </select>
         </div>
       </div>
 
-      <!-- Weapon Triangle Reference -->
-      <div class="triangle-bar" aria-label="Weapon triangle">
-        <span><strong>Weapon Triangle:</strong></span>
-        <span class="tri-item">Sword &rsaquo; Axe &rsaquo; Lance &rsaquo; Sword (+20% Hit, +2 Dmg)</span>
+      <div class="triangle-bar" aria-label="Tactical matchup triangle">
+        <span><strong>Matchups:</strong></span>
+        <span class="tri-item">Blade &rsaquo; Shotgun &rsaquo; Carbine &rsaquo; Blade (+20% Hit, +2 Dmg)</span>
         <span class="tri-sep">&middot;</span>
-        <span class="tri-item">Tome/Staff target Res</span>
+        <span class="tri-item">Psi hits Res</span>
         <span class="tri-sep">&middot;</span>
-        <span class="tri-item">Bow: Range 2</span>
+        <span class="tri-item">Sniper: Rng 2 / Vis 5</span>
+        <span class="tri-sep">&middot;</span>
+        <span class="tri-item">Walls block LoS</span>
       </div>
 
-      <!-- 4-Slot Selected Squad Bar -->
       <div class="squad-slots" id="draft-slots" aria-label="Selected squad slots"></div>
-
-      <!-- 8-Class Hero Roster Grid -->
-      <div class="roster-grid" id="draft-roster" aria-label="Available hero classes"></div>
+      <div class="roster-grid" id="draft-roster" aria-label="Available operative classes"></div>
     </div>
 
     <footer class="draft-footer">
-      <button id="btn-draft-random" class="btn btn-parchment" type="button">Auto-Pick 4</button>
+      <button id="btn-draft-random" class="btn btn-parchment" type="button">Auto-Pick 3</button>
       <button id="btn-draft-clear" class="btn btn-parchment" type="button">Clear</button>
-      <button id="btn-draft-confirm" class="btn btn-primary" type="button" disabled>Begin Battle</button>
+      <button id="btn-draft-confirm" class="btn btn-primary" type="button" disabled>Deploy Squad</button>
     </footer>
   </section>
 
   <!-- ========== BATTLE SCREEN ========== -->
-  <section id="screen-battle" class="screen screen-battle" aria-label="Tactical battlefield">
+  <section id="screen-battle" class="screen screen-battle" aria-label="Tactical operations map">
     <header class="battle-hud-top">
       <div class="hud-left">
         <div class="hud-map-meta">
-          <div id="hud-map-name" class="hud-map-name">Ashen Crossing</div>
+          <div id="hud-map-name" class="hud-map-name">Iron Sector</div>
           <div id="hud-map-detail" class="hud-map-detail">Turn 1 &middot; #A4F92C</div>
         </div>
       </div>
 
       <div class="hud-center">
         <div id="hud-turn-pill" class="turn-indicator turn-blue">
-          <span class="turn-team-label" id="hud-turn-label">Blue Phase</span>
-          <span class="turn-alive" id="hud-alive-counts">4 vs 4</span>
+          <span class="turn-team-label" id="hud-turn-label">Alpha Turn</span>
+          <span class="turn-alive" id="hud-alive-counts">3 vs 3</span>
         </div>
       </div>
     </header>
 
     <nav class="battle-thumb-bar" aria-label="Battle controls">
       <button id="btn-battle-menu" class="btn btn-sm btn-hud" type="button" title="Return to title">Menu</button>
-      <button id="btn-danger" class="btn btn-sm btn-hud" type="button" aria-pressed="false" title="Toggle enemy danger zone (D)">Danger</button>
+      <button id="btn-danger" class="btn btn-sm btn-hud" type="button" aria-pressed="false" title="Toggle spotted enemy threat zone (D)">Threat</button>
       <button id="btn-sync-code" class="btn btn-sm btn-hud hidden" type="button" title="Share turn code">Share</button>
       <button id="btn-mute" class="btn btn-sm btn-hud" type="button" title="Toggle audio">Sound</button>
       <button id="btn-end-turn" class="btn btn-sm btn-brass" type="button">End Turn</button>
     </nav>
 
     <div class="battle-stage">
-      <!-- Tactical Canvas Container -->
       <div class="canvas-wrap" id="canvas-wrap">
-        <canvas id="battle-canvas" aria-label="Tactical battle map grid"></canvas>
+        <canvas id="battle-canvas" aria-label="Tactical battlefield grid"></canvas>
 
-        <!-- Action Menu floating in thumb zone when a unit has moved/selected -->
         <div id="unit-action-menu" class="action-menu hidden" role="menu">
-          <button id="btn-act-attack" class="btn btn-sm btn-crimson" type="button">Attack</button>
-          <button id="btn-act-heal" class="btn btn-sm btn-sage" type="button">Heal</button>
-          <button id="btn-act-wait" class="btn btn-sm btn-parchment" type="button">Wait</button>
+          <button id="btn-act-attack" class="btn btn-sm btn-crimson" type="button">Fire</button>
+          <button id="btn-act-heal" class="btn btn-sm btn-sage" type="button">Medkit</button>
+          <button id="btn-act-wait" class="btn btn-sm btn-parchment" type="button">Hold</button>
           <button id="btn-act-undo" class="btn btn-sm btn-parchment" type="button">Undo</button>
         </div>
 
-        <!-- Objective & Status Toast -->
         <div id="battle-toast" class="battle-toast hidden" role="status" aria-live="polite"></div>
 
-        <!-- Dramatic Turn Banner Sweep -->
         <div id="turn-banner" class="turn-banner hidden" aria-hidden="true">
-          <div id="turn-banner-text" class="turn-banner-text">BLUE PHASE</div>
+          <div id="turn-banner-text" class="turn-banner-text">ALPHA TURN</div>
           <div id="turn-banner-sub" class="turn-banner-sub">Turn 1</div>
         </div>
       </div>
 
-      <!-- Side / On-Demand Mobile Tactical Inspector Panel -->
-      <aside class="inspector-panel" id="inspector-panel" aria-label="Unit and terrain info">
-        <button id="btn-close-inspector" class="inspector-close-btn" type="button" aria-label="Close unit or tile info">&times;</button>
+      <!-- Desktop Sidebar / Mobile Ultra-Slim 2-Line Bottom Overlay Bar -->
+      <aside class="inspector-panel" id="inspector-panel" aria-label="Operative and tile info">
+        <button id="btn-close-inspector" class="inspector-close-btn" type="button" aria-label="Close operative or tile info">&times;</button>
         <div class="inspector-scroll">
-        <!-- Unit Card -->
-        <div class="parchment-card" id="unit-card">
-          <div class="card-empty" id="unit-card-empty">
-            <div class="empty-title">Tactical Guide</div>
-            <p>Select one of your 4 heroes to move. Attack foes or capture a golden <strong>Shrine</strong> (hold for 2 turns) to win.</p>
-            <div class="objective-row" id="shrine-status"></div>
+          <div class="parchment-card" id="unit-card">
+            <div class="card-empty" id="unit-card-empty">
+              <div class="empty-title">Tactical Feed</div>
+              <p>Move your 3 soldiers to clear the <strong>Fog of War</strong>. Eliminate contacts or hack the <strong>Data Relay</strong> (hold 2 turns).</p>
+              <div class="objective-row" id="shrine-status"></div>
+            </div>
+            <div id="unit-card-body" class="hidden">
+              <div class="unit-card-head">
+                <div>
+                  <div class="unit-card-name" id="uc-name">Vance</div>
+                  <div class="unit-card-class" id="uc-class">Ranger &middot; R1</div>
+                </div>
+                <span id="uc-team-badge" class="team-badge badge-blue">Alpha</span>
+              </div>
+              <div class="hp-bar-wrap">
+                <div class="hp-bar-labels">
+                  <span>HP</span>
+                  <strong id="uc-hp-text">32 / 32</strong>
+                </div>
+                <div class="hp-track"><div id="uc-hp-fill" class="hp-fill"></div></div>
+              </div>
+              <div class="stat-grid">
+                <div><span>ATK</span><strong id="uc-atk">14</strong></div>
+                <div><span>SKL</span><strong id="uc-skl">11</strong></div>
+                <div><span>SPD</span><strong id="uc-spd">11</strong></div>
+                <div><span>DEF</span><strong id="uc-def">8</strong></div>
+                <div><span>RES</span><strong id="uc-res">5</strong></div>
+                <div><span>MOV</span><strong id="uc-mov">4</strong></div>
+              </div>
+              <div class="unit-trait-box">
+                <span id="uc-weapon-icon" class="weapon-chip"></span>
+                <div>
+                  <div id="uc-trait-name" class="trait-name">Blademaster</div>
+                  <div id="uc-trait-desc" class="trait-desc">+2 Dmg on counter-attacks</div>
+                </div>
+              </div>
+            </div>
           </div>
-          <div id="unit-card-body" class="hidden">
-            <div class="unit-card-head">
-              <div>
-                <div class="unit-card-name" id="uc-name">Alden</div>
-                <div class="unit-card-class" id="uc-class">Vanguard &middot; Lvl 1</div>
-              </div>
-              <span id="uc-team-badge" class="team-badge badge-blue">Blue</span>
-            </div>
-            <div class="hp-bar-wrap">
-              <div class="hp-bar-labels">
-                <span>HP</span>
-                <strong id="uc-hp-text">32 / 32</strong>
-              </div>
-              <div class="hp-track"><div id="uc-hp-fill" class="hp-fill"></div></div>
-            </div>
-            <div class="stat-grid">
-              <div><span>ATK</span><strong id="uc-atk">14</strong></div>
-              <div><span>SKL</span><strong id="uc-skl">11</strong></div>
-              <div><span>SPD</span><strong id="uc-spd">11</strong></div>
-              <div><span>DEF</span><strong id="uc-def">8</strong></div>
-              <div><span>RES</span><strong id="uc-res">5</strong></div>
-              <div><span>MOV</span><strong id="uc-mov">4</strong></div>
-            </div>
-            <div class="unit-trait-box">
-              <span id="uc-weapon-icon" class="weapon-chip"></span>
-              <div>
-                <div id="uc-trait-name" class="trait-name">Riposte</div>
-                <div id="uc-trait-desc" class="trait-desc">+2 Dmg on counter-attacks</div>
-              </div>
-            </div>
-          </div>
-        </div>
 
-        <!-- Terrain Card -->
-        <div class="parchment-card terrain-card" id="terrain-card">
-          <div class="terrain-head">
-            <strong id="tc-name">Plains</strong>
-            <span id="tc-coords" class="tag-mono">0, 0</span>
+          <div class="parchment-card terrain-card" id="terrain-card">
+            <div class="terrain-head">
+              <strong id="tc-name">Open</strong>
+              <span id="tc-coords" class="tag-mono">0, 0</span>
+            </div>
+            <div class="terrain-stats">
+              <span>DEF <strong id="tc-def">+0</strong></span>
+              <span>AVO <strong id="tc-avo">+0%</strong></span>
+              <span id="tc-extra"></span>
+            </div>
           </div>
-          <div class="terrain-stats">
-            <span>DEF <strong id="tc-def">+0</strong></span>
-            <span>AVO <strong id="tc-avo">+0%</strong></span>
-            <span id="tc-extra"></span>
-          </div>
-        </div>
 
-        <!-- Compact Battle Mutator & Objective Card -->
-        <div class="parchment-card compact-card">
-          <div class="compact-title" id="mutator-title">Fair Skies</div>
-          <div class="compact-sub" id="mutator-desc">Classic tactical rules.</div>
-          <div class="compact-obj">Win: Rout 4 foes or hold a Shrine 2 turns.</div>
-        </div>
+          <div class="parchment-card compact-card">
+            <div class="compact-title" id="mutator-title">Clear Signal</div>
+            <div class="compact-sub" id="mutator-desc">Standard tactical engagement.</div>
+            <div class="compact-obj">Win: Neutralize 3 hostiles or hold Data Relay 2 turns.</div>
+          </div>
         </div>
       </aside>
     </div>
   </section>
 
-  <!-- ========== BATTLE FORECAST MODAL ========== -->
+  <!-- ========== SHOT / ATTACK FORECAST MODAL ========== -->
   <div id="modal-forecast" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="forecast-title">
     <div class="forecast-card">
       <div class="forecast-head">
-        <h3 id="forecast-title">Battle Forecast</h3>
+        <h3 id="forecast-title">Shot Forecast</h3>
         <span id="fc-range-pill" class="tag">Range 1</span>
       </div>
 
       <div class="forecast-columns">
-        <!-- Attacker -->
         <div class="fc-side fc-atk">
-          <div class="fc-team" id="fc-atk-team">Blue</div>
-          <div class="fc-name" id="fc-atk-name">Alden</div>
-          <div class="fc-class" id="fc-atk-class">Vanguard</div>
+          <div class="fc-team" id="fc-atk-team">Alpha</div>
+          <div class="fc-name" id="fc-atk-name">Vance</div>
+          <div class="fc-class" id="fc-atk-class">Ranger</div>
           <div class="fc-hp-row">
             <span id="fc-atk-hp-before">32</span>
             <span class="fc-arrow">&rarr;</span>
@@ -264,11 +253,10 @@
 
         <div class="fc-vs">VS</div>
 
-        <!-- Defender -->
         <div class="fc-side fc-def">
-          <div class="fc-team" id="fc-def-team">Red</div>
-          <div class="fc-name" id="fc-def-name">Thorn</div>
-          <div class="fc-class" id="fc-def-class">Waraxe</div>
+          <div class="fc-team" id="fc-def-team">Hostile</div>
+          <div class="fc-name" id="fc-def-name">Bruiser</div>
+          <div class="fc-class" id="fc-def-class">Heavy</div>
           <div class="fc-hp-row">
             <span id="fc-def-hp-before">36</span>
             <span class="fc-arrow">&rarr;</span>
@@ -284,39 +272,39 @@
             <div><span>HIT</span><strong id="fc-def-hit">68%</strong></div>
             <div><span>CRIT</span><strong id="fc-def-crit">5%</strong></div>
           </div>
-          <div id="fc-no-counter" class="fc-no-counter hidden">Cannot Counter</div>
+          <div id="fc-no-counter" class="fc-no-counter hidden">No Return Fire</div>
         </div>
       </div>
 
-      <div id="fc-lethal-banner" class="fc-lethal-banner hidden">Lethal Strike</div>
+      <div id="fc-lethal-banner" class="fc-lethal-banner hidden">Lethal Shot</div>
 
       <div class="forecast-actions">
         <button id="btn-fc-cancel" class="btn btn-parchment" type="button">Cancel</button>
-        <button id="btn-fc-confirm" class="btn btn-crimson" type="button">Attack!</button>
+        <button id="btn-fc-confirm" class="btn btn-crimson" type="button">Execute!</button>
       </div>
     </div>
   </div>
 
-  <!-- ========== PASS DEVICE HANDOFF (LOCAL 2P) ========== -->
+  <!-- ========== PASS DEVICE HANDOFF (LOCAL 2P FOG PRIVACY) ========== -->
   <div id="modal-handoff" class="modal-overlay handoff-overlay hidden" role="dialog" aria-modal="true">
     <div class="handoff-card">
       <div class="handoff-crest" id="handoff-crest"></div>
-      <h3 id="handoff-title">Red Crest's Turn</h3>
-      <p id="handoff-sub">Pass the device to Player 2, then press ready.</p>
-      <button id="btn-handoff-ready" class="btn btn-primary btn-lg" type="button">I'm Ready</button>
+      <h3 id="handoff-title">Hostile Turn</h3>
+      <p id="handoff-sub">Pass the device to Player 2 before revealing their Fog of War.</p>
+      <button id="btn-handoff-ready" class="btn btn-primary btn-lg" type="button">Ready &mdash; Reveal Vision</button>
     </div>
   </div>
 
-  <!-- ========== VICTORY / DEFEAT MODAL ========== -->
+  <!-- ========== MISSION SUMMARY MODAL ========== -->
   <div id="modal-result" class="modal-overlay hidden" role="dialog" aria-modal="true">
     <div class="result-card">
-      <div class="result-badge" id="result-badge">Victory</div>
-      <h3 id="result-title">Azure Crest Prevails!</h3>
-      <p id="result-reason" class="result-reason">All 4 enemy heroes routed.</p>
+      <div class="result-badge" id="result-badge">Mission Complete</div>
+      <h3 id="result-title">Alpha Squad Prevails!</h3>
+      <p id="result-reason" class="result-reason">All 3 hostiles neutralized.</p>
       <div class="result-stats" id="result-stats"></div>
       <div class="result-actions">
-        <button id="btn-next-level" class="btn btn-primary" type="button">Next Random Level</button>
-        <button id="btn-rematch-draft" class="btn btn-parchment" type="button">Re-Draft 4 Heroes</button>
+        <button id="btn-next-level" class="btn btn-primary" type="button">Next Random Sector</button>
+        <button id="btn-rematch-draft" class="btn btn-parchment" type="button">Change 3-Soldier Loadout</button>
         <button id="btn-result-title" class="btn btn-parchment" type="button">Title Screen</button>
       </div>
     </div>

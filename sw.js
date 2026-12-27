@@ -1,5 +1,5 @@
-// Network-first Service Worker for Crest of Four PWA (always gets latest deploys online, works offline)
-const CACHE_NAME = 'crest-of-four-v13';
+// Network-first Service Worker for Sector Three PWA (always loads latest deploys online, works offline)
+const CACHE_NAME = 'sector-three-v14';
 const ASSETS = [
   './',
   './index.html',
@@ -9,6 +9,7 @@ const ASSETS = [
   './src/data.js',
   './src/rng.js',
   './src/mapGen.js',
+  './src/fog.js',
   './src/combat.js',
   './src/ai.js',
   './src/audio.js',
@@ -39,7 +40,6 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== location.origin) return;
 
-  // Always try network first so updates on GitHub Pages appear immediately; fall back to cache offline
   event.respondWith(
     fetch(event.request).then((res) => {
       if (res && res.status === 200 && res.type === 'basic') {

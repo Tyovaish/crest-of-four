@@ -26,6 +26,7 @@ import {
   applyLevelUpIfReady,
   manhattan,
 } from './combat.js';
+import { computeTeamVision, isEnemyVisible } from './fog.js';
 import { chooseAiAction } from './ai.js';
 import { sfx } from './audio.js';
 import { TacticalRenderer } from './renderer.js';
@@ -41,7 +42,7 @@ const app = {
   forcedBiome: '',
   level: null,
 
-  // Draft state (strictly 4 heroes per side)
+  // Squad loadout state (strictly 3 soldiers per side)
   draftTurn: 'blue',
   draftBlue: [...DEFAULT_SQUADS.blue],
   draftRed: [...DEFAULT_SQUADS.red],
@@ -49,6 +50,11 @@ const app = {
   // Battle state
   units: [],
   currentTeam: 'blue',
+  viewerTeam: 'blue',
+  visibleTiles: new Set(),
+  exploredByTeam: { blue: new Set(), red: new Set() },
+  exploredTiles: new Set(),
+  spottedEnemyIds: new Set(),
   turn: 1,
   phase: 'idle', // 'idle' | 'selected' | 'action' | 'animating' | 'gameover'
   selectedUnit: null,
@@ -93,7 +99,7 @@ function init() {
   // Check if launched via shared Online Turn Code link (#code=...)
   if (location.hash && location.hash.includes('code=')) {
     const decoded = decodeStateCode(location.hash);
-    if (decoded && decoded.v === 1) {
+    if (decoded && (decoded.v === 1 || decoded.v === 2)) {
       loadTurnCodePayload(decoded);
       history.replaceState(null, '', location.pathname + location.search);
     }
@@ -249,7 +255,7 @@ function bindUiEvents() {
     const coords = getAttackCoordsFrom(app.selectedUnit, app.selectedUnit.x, app.selectedUnit.y);
     app.attackPreviewTiles = coords;
     app.healPreviewTiles = null;
-    showToast('Tap a highlighted crimson foe to attack.');
+    showToast('Tap a spotted hostile target to fire.');
   });
   $('btn-act-heal').addEventListener('click', () => {
     if (!app.selectedUnit) return;
@@ -319,7 +325,7 @@ function bindUiEvents() {
   $('btn-code-load').addEventListener('click', () => {
     const raw = $('code-textarea').value;
     const payload = decodeStateCode(raw);
-    if (!payload || payload.v !== 1) {
+    if (!payload || (payload.v !== 1 && payload.v !== 2)) {
       $('code-feedback').style.color = '#a63232';
       $('code-feedback').textContent = 'Invalid turn code. Please check and try again.';
       return;
@@ -358,25 +364,25 @@ function renderDraft() {
   const isBlue = app.draftTurn === 'blue';
   const squad = isBlue ? app.draftBlue : app.draftRed;
   $('draft-heading').textContent = isBlue
-    ? 'Azure Crest — Draft 4 Heroes'
-    : 'Crimson Crest — Draft 4 Heroes';
+    ? 'Alpha Squad — Select 3 Soldiers'
+    : 'Hostile Squad — Select 3 Soldiers';
   $('draft-subheading').textContent =
     app.mode === 'ai'
-      ? 'Strictly 4 heroes may march to war. Tactician AI will counter-draft.'
+      ? 'Strictly 3 operatives deploy per sector. AI will counter-deploy.'
       : isBlue
-      ? 'Player 1 picks 4 heroes. Next, Player 2 will draft.'
-      : 'Player 2 picks 4 heroes for battle.';
+      ? 'Player 1 picks 3 soldiers. Next, Player 2 deploys.'
+      : 'Player 2 picks 3 soldiers for the sector.';
   $('draft-count').textContent = squad.length;
 
   const confirmBtn = $('btn-draft-confirm');
   confirmBtn.disabled = squad.length !== MAX_HEROES;
   if ((app.mode === 'local' || app.mode === 'code') && isBlue) {
-    confirmBtn.textContent = 'Lock P1 & Draft P2';
+    confirmBtn.textContent = 'Lock P1 & Pick P2';
   } else {
-    confirmBtn.textContent = 'Begin Battle';
+    confirmBtn.textContent = 'Deploy Squad';
   }
 
-  // Render 4 Squad Slots
+  // Render 3 Squad Slots
   const slotsEl = $('draft-slots');
   slotsEl.innerHTML = '';
   for (let i = 0; i < MAX_HEROES; i++) {
@@ -390,7 +396,7 @@ function renderDraft() {
           <div class="slot-name">${cls.name}</div>
           <div class="slot-role">${WEAPON_TYPES[cls.weapon].label} &middot; ${cls.role}</div>
         </div>
-        <span class="slot-remove" title="Remove hero">&times;</span>
+        <span class="slot-remove" title="Remove soldier">&times;</span>
       `;
       slot.addEventListener('click', () => {
         sfx.cancel();
@@ -403,7 +409,7 @@ function renderDraft() {
     slotsEl.appendChild(slot);
   }
 
-  // Render 8 Class Cards
+  // Render 8 Operative Class Cards
   const rosterEl = $('draft-roster');
   rosterEl.innerHTML = '';
   for (const id of CLASS_ORDER) {
@@ -416,7 +422,7 @@ function renderDraft() {
       <div class="hc-top">
         <div>
           <div class="hc-name">${cls.name}${countSelected > 1 ? ` ×${countSelected}` : ''}</div>
-          <div class="hc-role">${cls.role} &middot; Mov ${cls.mov} &middot; Rng ${rngStr}</div>
+          <div class="hc-role">${cls.role} &middot; Mov ${cls.mov} &middot; Rng ${rngStr} &middot; Vis ${cls.vision}</div>
         </div>
         <span class="weapon-chip">${WEAPON_SVG[cls.weapon]} ${WEAPON_TYPES[cls.weapon].label}</span>
       </div>
@@ -430,7 +436,6 @@ function renderDraft() {
     `;
     card.addEventListener('click', () => {
       if (squad.length >= MAX_HEROES) {
-        // Gentle cap feedback — strictly 4 heroes!
         sfx.cancel();
         return;
       }
@@ -454,7 +459,7 @@ function startNewBattle(resetLevels = true) {
   }
 
   app.units = [];
-  // Strictly enforce MAX_HEROES = 4 per side
+  // Strictly enforce MAX_HEROES = 3 soldiers per side
   app.draftBlue.slice(0, MAX_HEROES).forEach((classId, idx) => {
     const h = createHeroInstance(classId, 'blue', idx, null, resetLevels ? 1 : (prevBlueLevels[idx] || 1));
     h.x = app.level.blueSpawns[idx].x;
@@ -469,6 +474,9 @@ function startNewBattle(resetLevels = true) {
   });
 
   app.currentTeam = 'blue';
+  app.viewerTeam = 'blue';
+  app.exploredByTeam = { blue: new Set(), red: new Set() };
+  app.spottedEnemyIds = new Set();
   app.turn = 1;
   app.phase = 'idle';
   app.selectedUnit = null;
@@ -484,6 +492,7 @@ function startNewBattle(resetLevels = true) {
   $('btn-sync-code').classList.toggle('hidden', app.mode !== 'code');
   closeInspector();
 
+  updateVision(false);
   updateHud();
   updateDangerZone();
   showScreen('battle');
@@ -491,6 +500,36 @@ function startNewBattle(resetLevels = true) {
     centerCameraOnTeam(app.currentTeam);
   });
   triggerTurnBanner();
+}
+
+function updateVision(notifyContacts = true) {
+  app.viewerTeam = app.mode === 'ai' ? 'blue' : app.currentTeam;
+  app.visibleTiles = computeTeamVision(app.viewerTeam, app.units, app.level);
+  const explored = app.exploredByTeam[app.viewerTeam];
+  for (const k of app.visibleTiles) explored.add(k);
+  app.exploredTiles = explored;
+
+  if (notifyContacts) {
+    let newlySpotted = 0;
+    for (const u of app.units) {
+      if (!u.alive || u.team === app.viewerTeam) continue;
+      if (app.visibleTiles.has(`${u.x},${u.y}`) && !app.spottedEnemyIds.has(u.id)) {
+        app.spottedEnemyIds.add(u.id);
+        newlySpotted += 1;
+        app.renderer.addFloater(u.x, u.y, 'CONTACT!', '#fbbf24', true);
+      }
+    }
+    if (newlySpotted > 0) {
+      sfx.contact();
+      showToast(newlySpotted > 1 ? `CONTACT! ${newlySpotted} hostiles spotted.` : 'CONTACT! Hostile spotted.');
+    }
+  } else {
+    for (const u of app.units) {
+      if (u.alive && u.team !== app.viewerTeam && app.visibleTiles.has(`${u.x},${u.y}`)) {
+        app.spottedEnemyIds.add(u.id);
+      }
+    }
+  }
 }
 
 function centerCameraOnTeam(team) {
@@ -524,17 +563,17 @@ function updateHud() {
 
   const pill = $('hud-turn-pill');
   pill.className = `turn-indicator ${app.currentTeam === 'blue' ? 'turn-blue' : 'turn-red'}`;
-  $('hud-turn-label').textContent = app.currentTeam === 'blue' ? 'Blue Phase' : 'Red Phase';
+  $('hud-turn-label').textContent = app.currentTeam === 'blue' ? 'Alpha Turn' : 'Hostile Turn';
   $('hud-alive-counts').textContent = `${blueAlive} vs ${redAlive}`;
 
-  // Shrine status line
+  // Data Relay status line
   const holders = app.units.filter((u) => u.alive && u.shrineTurns > 0);
   if (holders.length) {
     $('shrine-status').textContent = holders
-      .map((h) => `${h.name} holds Shrine (${h.shrineTurns}/2)`)
+      .map((h) => `${h.name} hacking Relay (${h.shrineTurns}/2)`)
       .join(' · ');
   } else {
-    $('shrine-status').textContent = 'Shrine: Unclaimed';
+    $('shrine-status').textContent = 'Data Relay: Unsecured';
   }
 }
 
@@ -548,15 +587,15 @@ function updateUnitInspector(unit) {
   $('unit-card-empty').classList.add('hidden');
   $('unit-card-body').classList.remove('hidden');
   $('uc-name').textContent = unit.name;
-  $('uc-class').textContent = `${cls.name} · Lvl ${unit.level}${unit.acted ? ' · Done' : ''}`;
+  $('uc-class').textContent = `${cls.name} · R${unit.level}${unit.acted ? ' · Done' : ''}`;
   const badge = $('uc-team-badge');
-  badge.textContent = unit.team === 'blue' ? 'Blue' : 'Red';
+  badge.textContent = unit.team === 'blue' ? 'Alpha' : 'Hostile';
   badge.className = `team-badge ${unit.team === 'blue' ? 'badge-blue' : 'badge-red'}`;
 
   $('uc-hp-text').textContent = `${unit.hp} / ${unit.maxHp}`;
   const fill = $('uc-hp-fill');
   fill.style.width = `${Math.max(0, (unit.hp / unit.maxHp) * 100)}%`;
-  fill.style.background = unit.team === 'blue' ? '#265d9c' : '#a63232';
+  fill.style.background = unit.team === 'blue' ? '#38bdf8' : '#f87171';
 
   $('uc-atk').textContent = unit.atk;
   $('uc-skl').textContent = unit.skl;
@@ -581,13 +620,14 @@ function updateTerrainInspector(x, y) {
   const extra = [];
   if (t.heal > 0) extra.push(`Heal +${t.heal + (app.level.mutator?.id === 'blessed' ? 3 : 0)}`);
   if (t.atkBonus > 0) extra.push(`Atk +${t.atkBonus}`);
-  if (t.id === 'shrine') extra.push('Capture 2t');
+  if (t.opaque) extra.push('Blocks LoS');
+  if (t.id === 'shrine') extra.push('Hack 2t');
   $('tc-extra').textContent = extra.join(' · ');
 }
 
 function updateDangerZone() {
   const enemy = app.currentTeam === 'blue' ? 'red' : 'blue';
-  app.dangerZone = getTeamDangerZone(enemy, app.units, app.level);
+  app.dangerZone = getTeamDangerZone(enemy, app.units, app.level, app.visibleTiles);
 }
 
 function toggleDangerZone() {
@@ -609,14 +649,13 @@ function triggerTurnBanner() {
   const banner = $('turn-banner');
   banner.classList.remove('hidden', 'is-red');
   if (app.currentTeam === 'red') banner.classList.add('is-red');
-  $('turn-banner-text').textContent = app.currentTeam === 'blue' ? 'BLUE PHASE' : 'RED PHASE';
+  $('turn-banner-text').textContent = app.currentTeam === 'blue' ? 'ALPHA TURN' : 'HOSTILE TURN';
   $('turn-banner-sub').textContent = `Turn ${app.turn}`;
-  // Restart animation cleanly
   banner.style.animation = 'none';
   banner.offsetHeight;
   banner.style.animation = '';
   sfx.turnBanner(app.currentTeam === 'blue');
-  setTimeout(() => banner.classList.add('hidden'), 1300);
+  setTimeout(() => banner.classList.add('hidden'), 1250);
 }
 
 // ========== INPUT HANDLING ==========
@@ -695,8 +734,11 @@ function bindCanvasEvents(canvas) {
     if (changed) {
       updateTerrainInspector(tile.x, tile.y);
       const occ = getUnitAt(app.units, tile.x, tile.y);
-      if (occ) updateUnitInspector(occ);
-      else if (app.selectedUnit) updateUnitInspector(app.selectedUnit);
+      if (occ && isEnemyVisible(occ, app.viewerTeam, app.visibleTiles)) {
+        updateUnitInspector(occ);
+      } else if (app.selectedUnit) {
+        updateUnitInspector(app.selectedUnit);
+      }
 
       if (app.phase === 'selected' && app.reachableTiles) {
         const entry = app.reachableTiles.get(`${tile.x},${tile.y}`);
@@ -775,7 +817,8 @@ function bindKeyboardEvents() {
 }
 
 async function handleTileClick(x, y) {
-  const clickedUnit = getUnitAt(app.units, x, y);
+  const rawUnit = getUnitAt(app.units, x, y);
+  const clickedUnit = rawUnit && isEnemyVisible(rawUnit, app.viewerTeam, app.visibleTiles) ? rawUnit : null;
 
   if (app.phase === 'idle') {
     if (clickedUnit && clickedUnit.team === app.currentTeam && !clickedUnit.acted) {
@@ -801,7 +844,7 @@ async function handleTileClick(x, y) {
       return;
     }
 
-    // Quick-Attack: clicking an enemy reachable from current position or reachable tile
+    // Quick-Attack: clicking a spotted enemy reachable from current position or reachable tile
     if (clickedUnit && clickedUnit.team !== app.currentTeam) {
       const attackTile = findBestAttackTile(unit, clickedUnit);
       if (attackTile) {
@@ -813,7 +856,7 @@ async function handleTileClick(x, y) {
       }
     }
 
-    // Clicking a reachable movement tile moves hero & opens Action Menu
+    // Clicking a reachable movement tile moves soldier & updates Fog of War
     const moveEntry = app.reachableTiles?.get(`${x},${y}`);
     if (moveEntry) {
       await moveUnitAlongPath(unit, moveEntry.path);
@@ -828,7 +871,6 @@ async function handleTileClick(x, y) {
 
   if (app.phase === 'action') {
     const unit = app.selectedUnit;
-    // Clicking enemy in attack range opens Battle Forecast
     if (clickedUnit && clickedUnit.team !== app.currentTeam) {
       const inAtk = getAttackCoordsFrom(unit, unit.x, unit.y).some((c) => c.x === x && c.y === y);
       if (inAtk) {
@@ -836,7 +878,6 @@ async function handleTileClick(x, y) {
         return;
       }
     }
-    // Clicking injured ally in heal range (Cleric)
     if (clickedUnit && clickedUnit.team === app.currentTeam && clickedUnit.id !== unit.id) {
       const cls = HERO_CLASSES[unit.classId];
       if (cls.healRange && clickedUnit.hp < clickedUnit.maxHp) {
@@ -847,7 +888,6 @@ async function handleTileClick(x, y) {
         }
       }
     }
-    // Clicking the hero again waits
     if (x === unit.x && y === unit.y) {
       sfx.select();
       finishUnitAction(unit);
@@ -864,7 +904,6 @@ function selectUnit(unit) {
   app.phase = 'selected';
   app.pendingHealMode = false;
   app.reachableTiles = getReachableTiles(unit, app.units, app.level);
-  // Highlight perimeter of attackable tiles from union of reachable positions
   const atkSet = new Set();
   for (const pos of app.reachableTiles.values()) {
     for (const c of getAttackCoordsFrom(unit, pos.x, pos.y)) {
@@ -929,7 +968,7 @@ function enterActionPhase(unit) {
   const atkCoords = getAttackCoordsFrom(unit, unit.x, unit.y);
   const enemiesInRange = atkCoords.filter((c) => {
     const occ = getUnitAt(app.units, c.x, c.y);
-    return occ && occ.team !== unit.team;
+    return occ && occ.team !== unit.team && isEnemyVisible(occ, app.viewerTeam, app.visibleTiles);
   });
 
   const cls = HERO_CLASSES[unit.classId];
@@ -953,6 +992,7 @@ function undoMove() {
   sfx.cancel();
   app.selectedUnit.x = app.origPos.x;
   app.selectedUnit.y = app.origPos.y;
+  updateVision(false);
   selectUnit(app.selectedUnit);
 }
 
@@ -963,6 +1003,7 @@ async function moveUnitAlongPath(unit, path) {
   for (let i = 1; i < path.length; i++) {
     unit.x = path[i].x;
     unit.y = path[i].y;
+    updateVision(true);
     await sleep(65);
   }
 }
@@ -993,7 +1034,7 @@ function openForecast(attacker, defender) {
   app.pendingForecast = fc;
 
   $('fc-range-pill').textContent = `Range ${fc.dist}`;
-  $('fc-atk-team').textContent = attacker.team === 'blue' ? 'Blue Crest' : 'Red Crest';
+  $('fc-atk-team').textContent = attacker.team === 'blue' ? 'Alpha Squad' : 'Hostile';
   $('fc-atk-name').textContent = attacker.name;
   $('fc-atk-class').textContent = `${HERO_CLASSES[attacker.classId].name} (${fc.atk.dmgType})`;
   $('fc-atk-hp-before').textContent = attacker.hp;
@@ -1006,7 +1047,7 @@ function openForecast(attacker, defender) {
     fc.atk.tri === 1 ? '<span class="tri-adv">▲ Advantage</span>' :
     fc.atk.tri === -1 ? '<span class="tri-dis">▼ Disadvantage</span>' : '';
 
-  $('fc-def-team').textContent = defender.team === 'blue' ? 'Blue Crest' : 'Red Crest';
+  $('fc-def-team').textContent = defender.team === 'blue' ? 'Alpha Squad' : 'Hostile';
   $('fc-def-name').textContent = defender.name;
   $('fc-def-class').textContent = `${HERO_CLASSES[defender.classId].name}`;
   $('fc-def-hp-before').textContent = defender.hp;
@@ -1192,18 +1233,19 @@ function endCurrentTurn() {
       if (u.shrineTurns >= 2) {
         shrineWinner = app.currentTeam;
       } else {
-        showToast(`${u.name} claims the Shrine (${u.shrineTurns}/2)! Hold next turn to win.`);
+        showToast(`${u.name} hacking Data Relay (${u.shrineTurns}/2)! Hold next turn to win.`);
       }
     } else {
       u.shrineTurns = 0;
     }
   }
 
+  updateVision(false);
   updateHud();
   updateDangerZone();
 
   if (shrineWinner) {
-    showVictory(shrineWinner, 'Sacred Shrine held for 2 consecutive turns!');
+    showVictory(shrineWinner, 'Data Relay secured for 2 consecutive turns!');
     return;
   }
 
@@ -1211,15 +1253,15 @@ function endCurrentTurn() {
   if (app.mode === 'local') {
     const crest = $('handoff-crest');
     crest.className = `handoff-crest ${app.currentTeam === 'red' ? 'is-red' : ''}`;
-    $('handoff-title').textContent = app.currentTeam === 'blue' ? "Blue Crest's Turn" : "Red Crest's Turn";
-    $('handoff-sub').textContent = `Pass the device to ${app.currentTeam === 'blue' ? 'Player 1' : 'Player 2'}, then press ready.`;
+    $('handoff-title').textContent = app.currentTeam === 'blue' ? 'Alpha Squad Turn' : 'Hostile Squad Turn';
+    $('handoff-sub').textContent = `Pass the device to ${app.currentTeam === 'blue' ? 'Player 1' : 'Player 2'} before revealing their Fog of War.`;
     $('modal-handoff').classList.remove('hidden');
+    centerCameraOnTeam(app.currentTeam);
   } else if (app.mode === 'code') {
     triggerTurnBanner();
     openCodeModal('share', 'Turn complete! Send this link or code to your opponent.');
   } else if (app.mode === 'ai' && app.currentTeam === 'red') {
     triggerTurnBanner();
-    centerCameraOnTeam('red');
     setTimeout(() => runAiTurn(), 650);
   } else {
     centerCameraOnTeam(app.currentTeam);
@@ -1234,15 +1276,19 @@ async function runAiTurn() {
   for (const unit of aiUnits) {
     if (!unit.alive || app.phase === 'gameover') continue;
     app.selectedUnit = unit;
-    app.renderer.centerOnTile(unit.x, unit.y);
-    updateUnitInspector(unit);
-    await sleep(260);
+    // Only pan camera to AI soldier if it is currently spotted in player Fog of War
+    if (isEnemyVisible(unit, app.viewerTeam, app.visibleTiles)) {
+      app.renderer.centerOnTile(unit.x, unit.y);
+      updateUnitInspector(unit);
+    }
+    await sleep(220);
 
     const decision = chooseAiAction(unit, app.units, app.level);
     await moveUnitAlongPath(unit, decision.path);
     app.movedDist = decision.path.length - 1;
 
     if (decision.action === 'attack' && decision.target && decision.target.alive) {
+      app.renderer.centerOnTile(decision.target.x, decision.target.y);
       const fc = computeBattleForecast(unit, decision.target, { x: unit.x, y: unit.y }, app.level, app.movedDist);
       await executeCombatSequence(fc);
     } else if (decision.action === 'heal' && decision.target && decision.target.alive) {
@@ -1252,7 +1298,7 @@ async function runAiTurn() {
     }
 
     if (app.phase === 'gameover') return;
-    await sleep(260);
+    await sleep(220);
   }
 }
 
@@ -1261,11 +1307,11 @@ function checkVictory() {
   const blueAlive = app.units.filter((u) => u.alive && u.team === 'blue').length;
   const redAlive = app.units.filter((u) => u.alive && u.team === 'red').length;
   if (redAlive === 0) {
-    showVictory('blue', 'All 4 enemy heroes routed!');
+    showVictory('blue', 'All 3 hostiles neutralized!');
     return true;
   }
   if (blueAlive === 0) {
-    showVictory('red', 'All 4 Blue heroes fell in battle.');
+    showVictory('red', 'All 3 Alpha soldiers lost in action.');
     return true;
   }
   return false;
@@ -1277,11 +1323,10 @@ function showVictory(winner, reason) {
   if (blueWon || app.mode === 'local' || app.mode === 'code') sfx.victory();
   else sfx.defeat();
 
-  $('result-badge').textContent = app.mode === 'ai' ? (blueWon ? 'Victory' : 'Defeat') : 'Match Complete';
-  $('result-title').textContent = blueWon ? 'Azure Crest Prevails!' : 'Crimson Crest Prevails!';
+  $('result-badge').textContent = app.mode === 'ai' ? (blueWon ? 'Mission Complete' : 'Squad Lost') : 'Match Complete';
+  $('result-title').textContent = blueWon ? 'Alpha Squad Prevails!' : 'Hostile Squad Prevails!';
   $('result-reason').textContent = reason;
 
-  // Find MVP
   let mvp = app.units.find((u) => u.team === winner) || app.units[0];
   let topScore = -1;
   for (const u of app.units) {
@@ -1294,7 +1339,7 @@ function showVictory(winner, reason) {
   const survivors = app.units.filter((u) => u.alive && u.team === winner).length;
   $('result-stats').innerHTML = `
     <div class="res-stat"><strong>${app.turn}</strong><span>Turns</span></div>
-    <div class="res-stat"><strong>${survivors} / 4</strong><span>Survivors</span></div>
+    <div class="res-stat"><strong>${survivors} / ${MAX_HEROES}</strong><span>Survivors</span></div>
     <div class="res-stat"><strong>${mvp ? mvp.name : '—'}</strong><span>MVP</span></div>
   `;
   $('modal-result').classList.remove('hidden');
@@ -1303,7 +1348,7 @@ function showVictory(winner, reason) {
 // ========== ONLINE TURN CODE (ASYNC 2P) ==========
 function exportTurnCodePayload() {
   return {
-    v: 1,
+    v: 2,
     seed: app.seed,
     biome: app.level.biome.id,
     team: app.currentTeam,
@@ -1327,6 +1372,9 @@ function loadTurnCodePayload(p) {
   app.seed = p.seed;
   app.level = generateLevel(p.seed, p.biome || null);
   app.currentTeam = p.team === 'red' ? 'red' : 'blue';
+  app.viewerTeam = app.currentTeam;
+  app.exploredByTeam = { blue: new Set(), red: new Set() };
+  app.spottedEnemyIds = new Set();
   app.turn = p.turn || 1;
   app.units = p.units.slice(0, MAX_HEROES * 2).map((u) => {
     const h = createHeroInstance(u.c, u.t, u.i, null, u.l || 1);
@@ -1341,20 +1389,22 @@ function loadTurnCodePayload(p) {
   app.phase = 'idle';
   app.selectedUnit = null;
   $('btn-sync-code').classList.remove('hidden');
+  updateVision(false);
   updateHud();
   updateDangerZone();
   showScreen('battle');
+  requestAnimationFrame(() => centerCameraOnTeam(app.currentTeam));
   triggerTurnBanner();
 }
 
 function openCodeModal(kind = 'share', customDesc = null) {
   $('code-feedback').textContent = '';
-  $('code-feedback').style.color = '#4a783a';
+  $('code-feedback').style.color = '#34d399';
   if (kind === 'share') {
     const code = encodeStateCode(exportTurnCodePayload());
     const url = `${location.origin}${location.pathname}#code=${code}`;
-    $('code-modal-title').textContent = `Share ${app.currentTeam === 'blue' ? 'Blue' : 'Red'} Turn Link`;
-    $('code-modal-desc').textContent = customDesc || 'Send this link to your opponent. Opening it continues the exact randomized match.';
+    $('code-modal-title').textContent = `Share ${app.currentTeam === 'blue' ? 'Alpha' : 'Hostile'} Turn Link`;
+    $('code-modal-desc').textContent = customDesc || 'Send this link to your opponent. Opening it continues the exact randomized sector.';
     $('code-textarea').value = url;
     $('btn-code-copy').classList.remove('hidden');
     $('btn-code-load').classList.add('hidden');

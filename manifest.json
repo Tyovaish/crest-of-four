@@ -1,12 +1,12 @@
 {
-  "name": "Crest of Four — Tactical Strategy",
-  "short_name": "Crest of Four",
-  "description": "Multiplayer Fire Emblem-style tactical RPG in the browser. Strictly 4 heroes per squad with freshly randomized maps.",
+  "name": "Sector Three — Tactical Strategy",
+  "short_name": "Sector Three",
+  "description": "XCOM-inspired multiplayer tactical strategy PWA with Fog of War, line of sight, strictly 3 soldiers per squad, and randomized drop zones.",
   "start_url": "./index.html",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#2d241b",
-  "theme_color": "#2d241b",
+  "background_color": "#0b1118",
+  "theme_color": "#0d141d",
   "icons": [
     {
       "src": "./icons/icon-192.png",
