@@ -1,5 +1,5 @@
 // Offline-first Service Worker for Crest of Four PWA
-const CACHE_NAME = 'crest-of-four-v8';
+const CACHE_NAME = 'crest-of-four-v9';
 const ASSETS = [
   './',
   './index.html',

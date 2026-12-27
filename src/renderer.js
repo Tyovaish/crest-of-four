@@ -305,8 +305,14 @@ export class TacticalRenderer {
 
     // 8. Draw Alive Units (sorted by Y for natural overlap)
     const aliveUnits = state.units.filter((u) => u.alive).sort((a, b) => a.y - b.y);
+    const fc = state.pendingForecast;
     for (const unit of aliveUnits) {
-      this.drawUnit(unit, state.currentTeam, state.selectedUnit?.id === unit.id);
+      let previewHp = null;
+      if (fc) {
+        if (fc.attacker.id === unit.id) previewHp = fc.projAtkHp;
+        else if (fc.defender.id === unit.id) previewHp = fc.projDefHp;
+      }
+      this.drawUnit(unit, state.currentTeam, state.selectedUnit?.id === unit.id, previewHp);
     }
 
     // 9. Draw Projectiles
@@ -917,8 +923,20 @@ export class TacticalRenderer {
 
     ctx.fillStyle = 'rgba(20, 14, 10, 0.85)';
     ctx.fillRect(bx - 1, by - 1, barW + 2, barH + 2);
-    ctx.fillStyle = ratio > 0.5 ? (isBlue ? '#4e9be6' : '#d9534f') : ratio > 0.25 ? '#eab308' : '#ef4444';
-    ctx.fillRect(bx, by, barW * ratio, barH);
+    if (previewHp !== null && previewHp < unit.hp) {
+      const remainRatio = Math.max(0, Math.min(ratio, previewHp / unit.maxHp));
+      ctx.fillStyle = isBlue ? '#4e9be6' : '#d9534f';
+      ctx.fillRect(bx, by, barW * remainRatio, barH);
+      const pulse = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(this.time * 10));
+      ctx.save();
+      ctx.globalAlpha = pulse;
+      ctx.fillStyle = previewHp <= 0 ? '#fef08a' : '#facc15';
+      ctx.fillRect(bx + barW * remainRatio, by, barW * (ratio - remainRatio), barH);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = ratio > 0.5 ? (isBlue ? '#4e9be6' : '#d9534f') : ratio > 0.25 ? '#eab308' : '#ef4444';
+      ctx.fillRect(bx, by, barW * ratio, barH);
+    }
 
     // Subtle ready-dot on active team heroes
     if (unit.team === currentTeam && !unit.acted) {

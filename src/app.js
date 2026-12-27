@@ -854,6 +854,26 @@ async function moveUnitAlongPath(unit, path) {
 }
 
 // ========== COMBAT & HEAL ==========
+function updateForecastBar(prefix, unit, projHp) {
+  const maxHp = Math.max(1, unit.maxHp);
+  const beforePct = Math.max(0, Math.min(100, (unit.hp / maxHp) * 100));
+  const afterPct = Math.max(0, Math.min(beforePct, (projHp / maxHp) * 100));
+  const lossPct = Math.max(0, beforePct - afterPct);
+
+  const remainEl = $(`${prefix}-hp-remain`);
+  const lossEl = $(`${prefix}-hp-loss`);
+  const afterEl = $(`${prefix}-hp-after`);
+
+  remainEl.style.width = `${afterPct}%`;
+  remainEl.classList.toggle('is-red', unit.team === 'red');
+
+  lossEl.style.left = `${afterPct}%`;
+  lossEl.style.width = `${lossPct}%`;
+  lossEl.classList.toggle('is-lethal', projHp <= 0 && lossPct > 0);
+
+  afterEl.classList.toggle('is-lethal', projHp <= 0);
+}
+
 function openForecast(attacker, defender) {
   const fc = computeBattleForecast(attacker, defender, { x: attacker.x, y: attacker.y }, app.level, app.movedDist);
   app.pendingForecast = fc;
@@ -864,6 +884,7 @@ function openForecast(attacker, defender) {
   $('fc-atk-class').textContent = `${HERO_CLASSES[attacker.classId].name} (${fc.atk.dmgType})`;
   $('fc-atk-hp-before').textContent = attacker.hp;
   $('fc-atk-hp-after').textContent = fc.projAtkHp;
+  updateForecastBar('fc-atk', attacker, fc.projAtkHp);
   $('fc-atk-dmg').textContent = `${fc.atk.dmg}${fc.atk.hits === 2 ? ' ×2' : ''}`;
   $('fc-atk-hit').textContent = `${fc.atk.hit}%`;
   $('fc-atk-crit').textContent = `${fc.atk.crit}%`;
@@ -876,6 +897,7 @@ function openForecast(attacker, defender) {
   $('fc-def-class').textContent = `${HERO_CLASSES[defender.classId].name}`;
   $('fc-def-hp-before').textContent = defender.hp;
   $('fc-def-hp-after').textContent = fc.projDefHp;
+  updateForecastBar('fc-def', defender, fc.projDefHp);
 
   if (fc.canCounter) {
     $('fc-def-metrics').classList.remove('hidden');
