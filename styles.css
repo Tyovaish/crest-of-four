@@ -885,7 +885,7 @@ html, body {
     min-height: 0;
   }
 
-  /* Ultra-compact on-demand overlay pill/card (hidden until user taps a unit or tile) */
+  /* Ultra-slim bottom overlay status bar (never blocks the map) */
   .inspector-panel {
     display: none;
     position: absolute;
@@ -895,18 +895,14 @@ html, body {
     width: auto;
     max-height: none;
     z-index: 11;
-    background: rgba(247, 240, 224, 0.94);
+    background: rgba(247, 240, 224, 0.92);
     border: 1.5px solid var(--brass);
-    border-radius: 9px;
-    box-shadow: 0 6px 20px rgba(18, 12, 6, 0.42);
-    padding: 6px 9px;
-    overflow: visible;
+    border-radius: 8px;
+    box-shadow: 0 4px 14px rgba(18, 12, 6, 0.36);
+    padding: 5px 8px;
+    overflow: hidden;
     backdrop-filter: blur(8px);
     color: var(--ink);
-  }
-  .inspector-panel.is-top {
-    top: 6px;
-    bottom: auto;
   }
   .inspector-panel.is-open {
     display: block;
@@ -914,9 +910,11 @@ html, body {
   .inspector-scroll {
     flex-direction: column;
     overflow: visible;
-    gap: 3px;
+    gap: 0;
   }
-  .inspector-panel .compact-card {
+  .inspector-panel .compact-card,
+  .inspector-panel .unit-trait-box,
+  .inspector-panel:not(.is-terrain-only) .terrain-card {
     display: none;
   }
   .inspector-panel.is-terrain-only #unit-card {
@@ -933,90 +931,87 @@ html, body {
     overflow: visible;
   }
 
-  /* Compact Unit Header + Inline HP */
-  .unit-card-head {
-    margin-bottom: 3px;
-    padding-right: 28px;
+  /* Slim 2-line bar for units: Row 1 = Name/Class + inline HP; Row 2 = 6 stats */
+  #unit-card-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "head hp"
+      "stats stats";
     align-items: center;
+    column-gap: 8px;
+    row-gap: 3px;
+  }
+  .unit-card-head {
+    grid-area: head;
+    margin-bottom: 0;
+    padding-right: 0;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 5px;
+    min-width: 0;
   }
   .unit-card-head > div {
-    display: flex;
-    align-items: baseline;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-  .unit-card-name { font-size: 0.9rem; line-height: 1.1; }
-  .unit-card-class { font-size: 0.7rem; }
-  .team-badge { font-size: 0.6rem; padding: 1px 5px; }
-
-  .hp-bar-wrap {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    margin-bottom: 4px;
-  }
-  .hp-bar-labels {
-    margin-bottom: 0;
-    font-size: 0.68rem;
-    gap: 4px;
-    flex-shrink: 0;
-  }
-  .hp-track {
-    flex: 1;
-    height: 6px;
-  }
-
-  /* Single crisp 6-column stat strip */
-  .stat-grid {
-    grid-template-columns: repeat(6, 1fr);
-    gap: 3px;
-    margin-bottom: 4px;
-  }
-  .stat-grid > div {
-    flex-direction: column;
-    align-items: center;
-    padding: 2px 2px;
-    font-size: 0.68rem;
-    line-height: 1.15;
-    border-radius: 4px;
-  }
-  .stat-grid span { font-size: 0.56rem; letter-spacing: 0.02em; }
-
-  .unit-trait-box {
-    padding-top: 3px;
-    gap: 6px;
-    border-top: 1px solid rgba(198, 176, 138, 0.7);
-  }
-  .unit-trait-box .weapon-chip {
-    padding: 1px 5px;
-    font-size: 0.64rem;
-    flex-shrink: 0;
-  }
-  .unit-trait-box > div {
     display: flex;
     align-items: baseline;
     gap: 5px;
     min-width: 0;
     overflow: hidden;
     white-space: nowrap;
-    text-overflow: ellipsis;
   }
-  .trait-name { font-size: 0.68rem; flex-shrink: 0; }
-  .trait-desc { font-size: 0.66rem; overflow: hidden; text-overflow: ellipsis; }
+  .unit-card-name { font-size: 0.82rem; line-height: 1.1; }
+  .unit-card-class { font-size: 0.66rem; overflow: hidden; text-overflow: ellipsis; }
+  .team-badge { font-size: 0.56rem; padding: 1px 4px; flex-shrink: 0; order: -1; }
 
-  /* Slim 1-line terrain footer */
+  .hp-bar-wrap {
+    grid-area: hp;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-bottom: 0;
+    padding-right: 26px;
+  }
+  .hp-bar-labels {
+    margin-bottom: 0;
+    font-size: 0.66rem;
+    gap: 3px;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .hp-bar-labels > span { display: none; }
+  .hp-track {
+    width: 44px;
+    height: 6px;
+    flex-shrink: 0;
+  }
+
+  /* Single crisp 6-column inline stat strip */
+  .stat-grid {
+    grid-area: stats;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 3px;
+    margin-bottom: 0;
+  }
+  .stat-grid > div {
+    flex-direction: row;
+    justify-content: center;
+    align-items: baseline;
+    gap: 3px;
+    padding: 2px 3px;
+    font-size: 0.68rem;
+    line-height: 1.1;
+    border-radius: 4px;
+    white-space: nowrap;
+  }
+  .stat-grid span { font-size: 0.56rem; letter-spacing: 0.01em; }
+
+  /* Slim 1-line terrain bar */
   .terrain-card {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding-top: 3px;
-    border-top: 1px solid rgba(198, 176, 138, 0.6);
-  }
-  .inspector-panel.is-terrain-only .terrain-card {
-    border-top: none;
-    padding-top: 0;
-    padding-right: 28px;
+    padding-right: 26px;
   }
   .terrain-head {
     margin-bottom: 0;
@@ -1024,7 +1019,7 @@ html, body {
     font-size: 0.76rem;
     flex-shrink: 0;
   }
-  .terrain-head .tag-mono { font-size: 0.66rem; opacity: 0.75; }
+  .terrain-head .tag-mono { font-size: 0.64rem; opacity: 0.75; }
   .terrain-stats {
     gap: 7px;
     font-size: 0.68rem;
@@ -1036,18 +1031,23 @@ html, body {
     align-items: center;
     justify-content: center;
     position: absolute;
-    right: 6px;
-    top: 5px;
+    right: 5px;
+    top: 50%;
+    transform: translateY(-50%);
     z-index: 2;
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
     border-radius: 50%;
     border: 1px solid var(--brass);
     background: #2b2118;
     color: #f8eed8;
-    font-size: 1rem;
+    font-size: 0.95rem;
     line-height: 1;
     cursor: pointer;
+  }
+  .inspector-panel:not(.is-terrain-only) .inspector-close-btn {
+    top: 4px;
+    transform: none;
   }
   .squad-slots { grid-template-columns: repeat(2, 1fr); gap: 8px; }
 }

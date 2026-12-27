@@ -480,16 +480,15 @@ function startNewBattle(resetLevels = true) {
   triggerTurnBanner();
 }
 
-function openInspector(terrainOnly = false, tileY = 0) {
+function openInspector(terrainOnly = false) {
   const panel = $('inspector-panel');
   panel.classList.add('is-open');
   panel.classList.toggle('is-terrain-only', terrainOnly);
-  panel.classList.toggle('is-top', tileY >= 4);
 }
 
 function closeInspector() {
   const panel = $('inspector-panel');
-  panel.classList.remove('is-open', 'is-terrain-only', 'is-top');
+  panel.classList.remove('is-open', 'is-terrain-only');
 }
 
 function updateHud() {
