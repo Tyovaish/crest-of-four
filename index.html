@@ -118,7 +118,6 @@
   <section id="screen-battle" class="screen screen-battle" aria-label="Tactical battlefield">
     <header class="battle-hud-top">
       <div class="hud-left">
-        <button id="btn-battle-menu" class="btn btn-sm btn-hud" type="button" title="Return to title">Menu</button>
         <div class="hud-map-meta">
           <div id="hud-map-name" class="hud-map-name">Ashen Crossing</div>
           <div id="hud-map-detail" class="hud-map-detail">Turn 1 &middot; #A4F92C</div>
@@ -131,21 +130,22 @@
           <span class="turn-alive" id="hud-alive-counts">4 vs 4</span>
         </div>
       </div>
-
-      <div class="hud-right">
-        <button id="btn-danger" class="btn btn-sm btn-hud" type="button" aria-pressed="false" title="Toggle enemy danger zone (D)">Danger</button>
-        <button id="btn-sync-code" class="btn btn-sm btn-hud hidden" type="button" title="Share turn code">Share Turn</button>
-        <button id="btn-mute" class="btn btn-sm btn-hud" type="button" title="Toggle audio">Sound</button>
-        <button id="btn-end-turn" class="btn btn-sm btn-brass" type="button">End Turn</button>
-      </div>
     </header>
+
+    <nav class="battle-thumb-bar" aria-label="Battle controls">
+      <button id="btn-battle-menu" class="btn btn-sm btn-hud" type="button" title="Return to title">Menu</button>
+      <button id="btn-danger" class="btn btn-sm btn-hud" type="button" aria-pressed="false" title="Toggle enemy danger zone (D)">Danger</button>
+      <button id="btn-sync-code" class="btn btn-sm btn-hud hidden" type="button" title="Share turn code">Share</button>
+      <button id="btn-mute" class="btn btn-sm btn-hud" type="button" title="Toggle audio">Sound</button>
+      <button id="btn-end-turn" class="btn btn-sm btn-brass" type="button">End Turn</button>
+    </nav>
 
     <div class="battle-stage">
       <!-- Tactical Canvas Container -->
       <div class="canvas-wrap" id="canvas-wrap">
         <canvas id="battle-canvas" aria-label="Tactical battle map grid"></canvas>
 
-        <!-- Action Menu floating when a unit has moved/selected -->
+        <!-- Action Menu floating in thumb zone when a unit has moved/selected -->
         <div id="unit-action-menu" class="action-menu hidden" role="menu">
           <button id="btn-act-attack" class="btn btn-sm btn-crimson" type="button">Attack</button>
           <button id="btn-act-heal" class="btn btn-sm btn-sage" type="button">Heal</button>
@@ -163,8 +163,10 @@
         </div>
       </div>
 
-      <!-- Side / Bottom Tactical Inspector Panel -->
+      <!-- Side / On-Demand Mobile Tactical Inspector Panel -->
       <aside class="inspector-panel" id="inspector-panel" aria-label="Unit and terrain info">
+        <button id="btn-close-inspector" class="inspector-close-btn" type="button" aria-label="Close unit or tile info">&times;</button>
+        <div class="inspector-scroll">
         <!-- Unit Card -->
         <div class="parchment-card" id="unit-card">
           <div class="card-empty" id="unit-card-empty">
@@ -223,6 +225,7 @@
           <div class="compact-title" id="mutator-title">Fair Skies</div>
           <div class="compact-sub" id="mutator-desc">Classic tactical rules.</div>
           <div class="compact-obj">Win: Rout 4 foes or hold a Shrine 2 turns.</div>
+        </div>
         </div>
       </aside>
     </div>

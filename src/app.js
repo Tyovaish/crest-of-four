@@ -208,6 +208,10 @@ function bindUiEvents() {
     sfx.cancel();
     showScreen('title');
   });
+  $('btn-close-inspector').addEventListener('click', () => {
+    sfx.cancel();
+    closeInspector();
+  });
   $('btn-danger').addEventListener('click', toggleDangerZone);
   $('btn-mute').addEventListener('click', () => {
     const m = sfx.toggleMute();
@@ -462,11 +466,23 @@ function startNewBattle(resetLevels = true) {
 
   $('btn-danger').setAttribute('aria-pressed', 'false');
   $('btn-sync-code').classList.toggle('hidden', app.mode !== 'code');
+  closeInspector();
 
   updateHud();
   updateDangerZone();
   showScreen('battle');
   triggerTurnBanner();
+}
+
+function openInspector(terrainOnly = false) {
+  const panel = $('inspector-panel');
+  panel.classList.add('is-open');
+  panel.classList.toggle('is-terrain-only', terrainOnly);
+}
+
+function closeInspector() {
+  const panel = $('inspector-panel');
+  panel.classList.remove('is-open', 'is-terrain-only');
 }
 
 function updateHud() {
@@ -647,6 +663,12 @@ async function handleTileClick(x, y) {
     } else if (clickedUnit) {
       sfx.hover();
       updateUnitInspector(clickedUnit);
+      openInspector(false);
+    } else {
+      sfx.hover();
+      updateUnitInspector(null);
+      updateTerrainInspector(x, y);
+      openInspector(true);
     }
     return;
   }
@@ -743,6 +765,7 @@ function selectUnit(unit) {
   app.previewPath = null;
   $('unit-action-menu').classList.add('hidden');
   updateUnitInspector(unit);
+  openInspector(false);
 }
 
 function deselectUnit() {
@@ -755,6 +778,7 @@ function deselectUnit() {
   app.previewPath = null;
   app.phase = 'idle';
   $('unit-action-menu').classList.add('hidden');
+  closeInspector();
 }
 
 function findBestAttackTile(unit, enemy) {
@@ -780,6 +804,7 @@ function enterActionPhase(unit) {
   app.phase = 'action';
   app.reachableTiles = null;
   app.previewPath = null;
+  closeInspector();
 
   const atkCoords = getAttackCoordsFrom(unit, unit.x, unit.y);
   const enemiesInRange = atkCoords.filter((c) => {
